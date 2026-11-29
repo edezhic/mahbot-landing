@@ -1,5 +1,5 @@
 import { LANGS, type Lang } from "./src/content";
-import { favicon, renderPage, styles } from "./src/site";
+import { renderPage, styles } from "./src/site";
 
 const DEFAULT_PORT = 8794;
 const configuredPort = Number(process.env.PORT);
@@ -60,7 +60,8 @@ function asset(body: string, type: string): Response {
   return new Response(body, {
     headers: {
       "Content-Type": type,
-      "Cache-Control": "public, max-age=300",
+      // No-cache like the pages, so a deploy never pairs fresh HTML with a stale stylesheet.
+      "Cache-Control": "no-cache",
       "X-Content-Type-Options": "nosniff",
     },
   });
@@ -91,7 +92,6 @@ const server = Bun.serve({
     if (isLang(segment)) return page(segment);
 
     if (path === "/styles.css") return asset(styles, "text/css; charset=utf-8");
-    if (path === "/favicon.svg") return asset(favicon, "image/svg+xml");
 
     return new Response("Not found\n", {
       status: 404,

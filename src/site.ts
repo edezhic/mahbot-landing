@@ -1,5 +1,4 @@
 import styles from "./styles.css" with { type: "text" };
-import favicon from "./favicon.svg" with { type: "text" };
 import {
   LANGS,
   RELEASES,
@@ -11,13 +10,13 @@ import {
   type Lang,
 } from "./content";
 
-export { favicon, styles };
+export { styles };
 
 const card = ({ title, body }: Block) =>
   `<article class="card"><h3>${title}</h3><p>${body}</p></article>`;
 
 const command = (label: string, line: string, primary = false) =>
-  `<div class="command${primary ? " primary" : ""}"><p class="command-label">${label}</p><pre tabindex="0"><code>${line}</code></pre></div>`;
+  `<div class="command${primary ? " primary" : ""}"><p class="command-label">${label}</p><div class="command-scroll"><pre tabindex="0"><code>${line}</code></pre></div></div>`;
 
 const switchLink = (lang: Lang, current: Lang) => {
   const { languageName } = content[lang];
@@ -47,7 +46,6 @@ export function renderPage(lang: Lang): string {
 <meta property="og:locale" content="${c.locale}">
 ${alternates}
 <meta name="twitter:card" content="summary">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>

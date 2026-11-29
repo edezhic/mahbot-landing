@@ -35,6 +35,9 @@ language stays reachable through the switcher.
 
 ## Content
 
-Every claim comes from the product README at <https://github.com/edezhic/mahbot>, and the install commands and
-links are repeated verbatim. Copy lives in `src/content.ts`, one object per language; styles in
+Claims follow the product README at <https://github.com/edezhic/mahbot> but not its wording where it
+overstates a fresh install: voice, spoken replies and local transcription are off by default, the
+document tool writes into its own output folder, and rendering a page is the rasterizer's job rather
+than a document operation. The install commands and links are repeated verbatim, and the three
+languages must say the same thing. Copy lives in `src/content.ts`, one object per language; styles in
 `src/styles.css`; `src/site.ts` renders every page from them.

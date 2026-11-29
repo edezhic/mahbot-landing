@@ -1,7 +1,7 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { LANGS } from "./src/content";
-import { favicon, renderPage, styles } from "./src/site";
+import { renderPage, styles } from "./src/site";
 
 const DIST = join(import.meta.dir, "dist");
 
@@ -16,6 +16,5 @@ for (const lang of LANGS) {
 // A plain static server shows the English page at the entry address.
 await writeFile(join(DIST, "index.html"), renderPage("en"));
 await writeFile(join(DIST, "styles.css"), styles);
-await writeFile(join(DIST, "favicon.svg"), favicon);
 
-console.log(`dist/: index.html + ${LANGS.map((lang) => `${lang}/`).join(" ")} + styles.css + favicon.svg`);
+console.log(`dist/: index.html + ${LANGS.map((lang) => `${lang}/`).join(" ")} + styles.css`);
