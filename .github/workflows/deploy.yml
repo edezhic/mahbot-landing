@@ -1,0 +1,178 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      build_only:
+        description: Build and smoke-check the Linux artifact without touching the server
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Compile the Linux artifact
+        run: |
+          bun build --compile \
+            --target=bun-linux-x64-baseline \
+            --no-compile-autoload-dotenv \
+            --no-compile-autoload-bunfig \
+            --outfile mahbot-landing \
+            server.ts
+          file mahbot-landing
+
+      - name: Smoke the compiled artifact
+        run: bash deploy/smoke.sh ./mahbot-landing
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mahbot-landing-linux-x64
+          path: mahbot-landing
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Summary
+        run: |
+          {
+            echo "## Build"
+            echo
+            echo "- \`mahbot-landing\`: Linux x86-64 baseline binary, $(stat -c %s mahbot-landing | numfmt --to=iec) bytes."
+            echo "- Smoke: \`/\` redirected to \`/en/\`; \`/en/\`, \`/ru/\` and \`/es/\` answered from the compiled artifact; \`/styles.css\` was served as CSS."
+            if [ "${{ inputs.build_only }}" = "true" ]; then
+              echo "- Manual build-only run: the server was not touched."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Deploy
+    needs: build
+    if: github.event_name != 'workflow_dispatch' || inputs.build_only == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      DEPLOY_HOST_KEY: ${{ secrets.DEPLOY_HOST_KEY }}
+      SITE_DOMAIN: ${{ vars.SITE_DOMAIN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the deployment configuration
+        id: config
+        run: bash deploy/config.sh
+
+      - name: Refuse to deploy an older commit
+        id: order
+        if: steps.config.outputs.mode == 'deploy'
+        run: |
+          set -euo pipefail
+          if ! head=$(git ls-remote "https://github.com/${GITHUB_REPOSITORY}" refs/heads/main | cut -f1); then
+            echo "::error::Could not read the head of main from GitHub; refusing to deploy out of order."
+            exit 1
+          fi
+          if [ -z "$head" ]; then
+            echo "::error::GitHub returned no head for main; refusing to deploy out of order."
+            exit 1
+          fi
+          if [ "$head" = "$GITHUB_SHA" ]; then
+            echo "proceed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "proceed=false" >> "$GITHUB_OUTPUT"
+            echo "main is at $head; this run is for $GITHUB_SHA and does not deploy."
+          fi
+
+      - name: Set up SSH
+        if: steps.order.outputs.proceed == 'true'
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$RUNNER_TEMP/deploy_key"
+          key="$DEPLOY_HOST_KEY"
+          if [[ "$key" =~ ^\[([^]]+)\]:22[[:space:]]+(.*)$ ]]; then
+            key="${BASH_REMATCH[1]} ${BASH_REMATCH[2]}"
+          elif [[ "$key" =~ ^(ssh-|ecdsa-|sk-) ]]; then
+            key="$DEPLOY_HOST $key"
+          fi
+          printf '%s\n' "$key" > "$RUNNER_TEMP/known_hosts"
+          if ! ssh-keygen -F "$DEPLOY_HOST" -f "$RUNNER_TEMP/known_hosts" >/dev/null; then
+            echo "::error::DEPLOY_HOST_KEY is not a known_hosts line for $DEPLOY_HOST. Store the single line printed by: ssh-keyscan -t ed25519 $DEPLOY_HOST"
+            exit 1
+          fi
+
+      - uses: actions/download-artifact@v4
+        if: steps.order.outputs.proceed == 'true'
+        with:
+          name: mahbot-landing-linux-x64
+          path: ${{ runner.temp }}/artifact
+
+      - name: Upload the artifact
+        if: steps.order.outputs.proceed == 'true'
+        run: |
+          set -euo pipefail
+          chmod +x "$RUNNER_TEMP/artifact/mahbot-landing"
+          bash deploy/ssh.sh "cat > '/root/mahbot-landing-$GITHUB_SHA'" < "$RUNNER_TEMP/artifact/mahbot-landing"
+
+      - name: Install on the server
+        id: install
+        if: steps.order.outputs.proceed == 'true'
+        run: |
+          set -euo pipefail
+          artifact="/root/mahbot-landing-$GITHUB_SHA"
+          checksum=$(sha256sum "$RUNNER_TEMP/artifact/mahbot-landing" | cut -d' ' -f1)
+          bash deploy/ssh.sh "bash -s -- install '$GITHUB_SHA' '$SITE_DOMAIN' '$artifact' '$checksum'" < deploy/remote.sh
+
+      - name: Verify the public site
+        id: verify
+        if: steps.order.outputs.proceed == 'true'
+        run: bash deploy/verify.sh
+
+      - name: Collect the certificate reason
+        id: acme
+        if: steps.order.outputs.proceed == 'true' && steps.verify.outputs.mode == 'http'
+        run: |
+          set -euo pipefail
+          reason=$(bash deploy/ssh.sh "bash -s -- acme-log" < deploy/remote.sh || true)
+          echo "reason=${reason//$'\n'/ }" >> "$GITHUB_OUTPUT"
+
+      - name: Roll back
+        id: rollback
+        if: failure() && steps.install.outcome == 'success' && steps.verify.outcome == 'failure'
+        run: |
+          set -euo pipefail
+          mode=$(bash deploy/ssh.sh "bash -s -- rollback '$GITHUB_SHA'" < deploy/remote.sh | sed -n 's/^ROLLBACK=//p')
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+
+      - name: Summary
+        if: always()
+        env:
+          CONFIG_MODE: ${{ steps.config.outputs.mode }}
+          CONFIG_REASON: ${{ steps.config.outputs.reason }}
+          PROCEED: ${{ steps.order.outputs.proceed }}
+          ORDER: ${{ steps.order.outcome }}
+          INSTALL: ${{ steps.install.outcome }}
+          VERIFY: ${{ steps.verify.outcome }}
+          ROLLBACK: ${{ steps.rollback.outcome }}
+          ROLLBACK_MODE: ${{ steps.rollback.outputs.mode }}
+          TLS_MODE: ${{ steps.verify.outputs.mode }}
+          TLS_REASON: ${{ steps.verify.outputs.reason }}
+          ACME_REASON: ${{ steps.acme.outputs.reason }}
+          COMMIT: ${{ github.sha }}
+        run: bash deploy/summary.sh
