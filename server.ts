@@ -1,10 +1,28 @@
 import { LANGS, type Lang } from "./src/content";
-import { renderPage, styles } from "./src/site";
+import { INSTALLS, renderPage, styles, type Install } from "./src/site";
 
 const DEFAULT_PORT = 8794;
 const configuredPort = Number(process.env.PORT);
 const PORT = Number.isInteger(configuredPort) && configuredPort > 0 ? configuredPort : DEFAULT_PORT;
 const HOST = process.env.HOST ?? "127.0.0.1";
+
+/** Phones, tablets, consoles and TVs: some carry a desktop's tokens (an iPad has "Mac OS X", Android has "Linux"). */
+const NOT_A_COMPUTER =
+  /android|iphone|ipad|ipod|mobile|tablet|kindle|silk|windows phone|xbox|smart-?tv|tizen|web[0o]s|hpwos|crkey|appletv/i;
+
+/** Robots and command-line clients: they ask for every page and can install nothing. */
+const ROBOT = /bot|crawler|spider|slurp|headless|lighthouse|curl|wget|python|go-http-client|java\/|okhttp|axios|node-fetch|undici/i;
+
+/**
+ * The install command that fits the visitor. Only a desktop system is a confident answer; everyone
+ * else gets both commands, because a wrong guess hides the one the visitor needs.
+ */
+function installFor(userAgent: string | null): Install {
+  if (!userAgent || ROBOT.test(userAgent) || NOT_A_COMPUTER.test(userAgent)) return "both";
+  if (/\bwindows\b/i.test(userAgent)) return "windows";
+  if (/\bmacintosh\b|\bmac os x\b|\blinux\b/i.test(userAgent)) return "unix";
+  return "both";
+}
 
 const isLang = (value: string): value is Lang => (LANGS as readonly string[]).includes(value);
 
@@ -41,14 +59,21 @@ function preferredLang(header: string | null): Lang | null {
   return null;
 }
 
-const pages = Object.fromEntries(LANGS.map((lang) => [lang, renderPage(lang)])) as Record<Lang, string>;
+const pages = Object.fromEntries(
+  LANGS.map((lang) => [
+    lang,
+    Object.fromEntries(INSTALLS.map((install) => [install, renderPage(lang, install)])),
+  ]),
+) as Record<Lang, Record<Install, string>>;
 
-function page(lang: Lang): Response {
-  return new Response(pages[lang], {
+function page(lang: Lang, install: Install): Response {
+  return new Response(pages[lang][install], {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       "Content-Language": lang,
       "Cache-Control": "private, no-cache",
+      // The install block depends on the client, so a cache must never reuse one variant for another.
+      Vary: "User-Agent",
       // The remembered choice: a functional cookie holding nothing but the language code.
       "Set-Cookie": `lang=${lang}; Path=/; Max-Age=31536000; SameSite=Lax; HttpOnly`,
       "X-Content-Type-Options": "nosniff",
@@ -89,7 +114,7 @@ const server = Bun.serve({
     }
 
     const segment = path.slice(1).replace(/\/$/, "");
-    if (isLang(segment)) return page(segment);
+    if (isLang(segment)) return page(segment, installFor(request.headers.get("user-agent")));
 
     if (path === "/styles.css") return asset(styles, "text/css; charset=utf-8");
 

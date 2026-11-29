@@ -12,10 +12,14 @@ import {
 
 export { styles };
 
+/** Which install command a page carries: the visitor's desktop system, or both when unsure. */
+export const INSTALLS = ["unix", "windows", "both"] as const;
+export type Install = (typeof INSTALLS)[number];
+
 const card = ({ title, body }: Block) =>
   `<article class="card"><h3>${title}</h3><p>${body}</p></article>`;
 
-const command = (label: string, line: string, primary = false) =>
+const command = (label: string, line: string, primary: boolean) =>
   `<div class="command${primary ? " primary" : ""}"><p class="command-label">${label}</p><div class="command-scroll"><pre tabindex="0"><code>${line}</code></pre></div></div>`;
 
 const switchLink = (lang: Lang, current: Lang) => {
@@ -25,11 +29,17 @@ const switchLink = (lang: Lang, current: Lang) => {
 };
 
 /** One complete page: the only source of both the served and the built HTML. */
-export function renderPage(lang: Lang): string {
+export function renderPage(lang: Lang, install: Install): string {
   const c = content[lang];
   const alternates = LANGS.filter((other) => other !== lang)
     .map((other) => `<meta property="og:locale:alternate" content="${content[other].locale}">`)
     .join("\n");
+
+  const unix = { label: c.unixLabel, line: UNIX_INSTALL };
+  const windows = { label: c.winLabel, line: WINDOWS_INSTALL };
+  const shown = install === "both" ? [unix, windows] : [install === "windows" ? windows : unix];
+  // The first command is the primary one, so a lone command never takes the secondary style.
+  const commands = shown.map(({ label, line }, index) => command(label, line, index === 0)).join("\n      ");
 
   return `<!doctype html>
 <html lang="${lang}">
@@ -88,12 +98,8 @@ ${alternates}
       <p>${c.getLede}</p>
     </div>
     <div class="commands">
-      ${command(c.unixLabel, UNIX_INSTALL, true)}
-      ${command(c.winLabel, WINDOWS_INSTALL)}
+      ${commands}
     </div>
-    <ul class="notes">
-      ${c.notes.map((note) => `<li>${note}</li>`).join("\n      ")}
-    </ul>
     <p class="links">
       <a href="${REPOSITORY}">${c.repositoryLabel}</a>
       <a href="${RELEASES}">${c.releasesLabel}</a>

@@ -10,11 +10,11 @@ await mkdir(DIST, { recursive: true });
 
 for (const lang of LANGS) {
   await mkdir(join(DIST, lang), { recursive: true });
-  await writeFile(join(DIST, lang, "index.html"), renderPage(lang));
+  await writeFile(join(DIST, lang, "index.html"), renderPage(lang, "both"));
 }
 
-// A plain static server shows the English page at the entry address.
-await writeFile(join(DIST, "index.html"), renderPage("en"));
+// A plain static server shows the English page at the entry address; plain files cannot pick a command.
+await writeFile(join(DIST, "index.html"), renderPage("en", "both"));
 await writeFile(join(DIST, "styles.css"), styles);
 
 console.log(`dist/: index.html + ${LANGS.map((lang) => `${lang}/`).join(" ")} + styles.css`);

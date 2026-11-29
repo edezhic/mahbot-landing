@@ -297,36 +297,6 @@ a {
   border-color: rgba(70, 227, 192, 0.5);
 }
 
-.notes {
-  display: grid;
-  gap: 0.6rem;
-  max-width: 46rem;
-  margin: 1.75rem 0 0;
-  padding: 0;
-  color: var(--muted);
-  list-style: none;
-}
-
-.notes li {
-  position: relative;
-  padding-left: 1.1rem;
-}
-
-.notes li::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 0.85em;
-  width: 0.5rem;
-  height: 1px;
-  background: var(--violet);
-}
-
-.notes code {
-  color: var(--ink);
-  font: 400 0.9em var(--mono);
-}
-
 .links {
   display: flex;
   flex-wrap: wrap;

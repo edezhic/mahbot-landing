@@ -32,7 +32,6 @@ type Copy = {
   getLede: string;
   unixLabel: string;
   winLabel: string;
-  notes: string[];
   repositoryLabel: string;
   releasesLabel: string;
   footer: string;
@@ -53,7 +52,7 @@ export const content: Record<Lang, Copy> = {
     cta: "Install MahBot",
     whatTitle: "What it is",
     what: [
-      "MahBot is an open-source agentic system that runs on your own computer. One command installs it as a single program, with no configuration files to write by hand.",
+      "MahBot is a free, open-source agentic system that runs on your own computer. One command installs it as a single program, with no configuration files to write by hand.",
       "Its intelligence comes from a model provider you supply: OpenRouter by default, or any OpenAI-compatible endpoint for chat. MahBot is the system around the model, not the model itself.",
       "You work with it through a desktop app, your own Telegram bot and voice (off by default). The three share one state, so a task started in one carries on in another.",
     ],
@@ -85,15 +84,9 @@ export const content: Record<Lang, Copy> = {
       { title: "Voice", body: "Off by default, like local transcription and spoken replies: switch them on, enrol a wake phrase, then talk." },
     ],
     getTitle: "How to get it",
-    getLede: "One command on macOS or Linux, one on Windows PowerShell. Both install the same program.",
+    getLede: "One line in your terminal installs the program. MahBot is free and open source.",
     unixLabel: "macOS and Linux",
     winLabel: "Windows (PowerShell)",
-    notes: [
-      "Installing starts MahBot when the machine boots or you log in, puts the <code>mahbot</code> command on your PATH, and keeps it up to date.",
-      "The first run asks for an OpenRouter API key or your own OpenAI-compatible endpoint; the rest of onboarding continues in the assistant.",
-      "Needs macOS 14 or newer, Linux with glibc 2.35 or newer, or current Windows.",
-      "MahBot is free and open source; the model provider bills for what the assistant uses.",
-    ],
     repositoryLabel: "Repository",
     releasesLabel: "Releases",
     footer: "MahBot — agents for everyone. Open source under MIT OR Apache-2.0.",
@@ -112,7 +105,7 @@ export const content: Record<Lang, Copy> = {
     cta: "Установить MahBot",
     whatTitle: "Что это",
     what: [
-      "MahBot — открытая агентная система, которая работает на вашем компьютере. Одна команда ставит её как одну программу, без файлов настройки, которые нужно писать руками.",
+      "MahBot — бесплатная агентная система с открытым кодом, которая работает на вашем компьютере. Одна команда ставит её как одну программу, без файлов настройки, которые нужно писать руками.",
       "Интеллект ассистента берётся из модели, которую подключаете вы: OpenRouter по умолчанию или любой OpenAI-совместимый эндпоинт для чата. MahBot — система вокруг модели, а не сама модель.",
       "Работать с ним можно через приложение на компьютере, собственного Telegram-бота и голос (по умолчанию выключен). У всех трёх общее состояние: задача, начатая в одном месте, продолжается в другом.",
     ],
@@ -147,15 +140,9 @@ export const content: Record<Lang, Copy> = {
       },
     ],
     getTitle: "Как получить",
-    getLede: "Одна команда для macOS и Linux, одна для Windows PowerShell. Обе ставят одну и ту же программу.",
+    getLede: "Одна строка в терминале ставит программу. MahBot бесплатен, его код открыт.",
     unixLabel: "macOS и Linux",
     winLabel: "Windows (PowerShell)",
-    notes: [
-      "Установка добавляет MahBot в автозапуск при загрузке системы или входе в систему, кладёт команду <code>mahbot</code> в PATH, а дальше он обновляется сам.",
-      "При первом запуске он попросит ключ OpenRouter или ваш OpenAI-совместимый эндпоинт; остальную настройку ведёт ассистент.",
-      "Нужны macOS 14 или новее, Linux с glibc 2.35 или новее либо актуальная Windows.",
-      "MahBot бесплатен и открыт; провайдер модели выставляет счёт за то, что использует ассистент.",
-    ],
     repositoryLabel: "Репозиторий",
     releasesLabel: "Релизы",
     footer: "MahBot — агенты для всех. Открытый код под MIT OR Apache-2.0.",
@@ -174,7 +161,7 @@ export const content: Record<Lang, Copy> = {
     cta: "Instalar MahBot",
     whatTitle: "Qué es",
     what: [
-      "MahBot es un sistema agéntico de código abierto que se ejecuta en tu propio ordenador. Un solo comando lo instala como un único programa, sin archivos de configuración que escribir a mano.",
+      "MahBot es un sistema agéntico de código abierto y gratis que se ejecuta en tu propio ordenador. Un solo comando lo instala como un único programa, sin archivos de configuración que escribir a mano.",
       "La inteligencia del asistente viene de un proveedor de modelos que aportas tú: OpenRouter por defecto, o cualquier endpoint compatible con OpenAI para el chat. MahBot es el sistema alrededor del modelo, no el modelo.",
       "Trabajas con él desde una aplicación de escritorio, tu propio bot de Telegram y la voz (desactivada por defecto). Los tres comparten un mismo estado: una tarea empezada en uno continúa en otro.",
     ],
@@ -209,15 +196,9 @@ export const content: Record<Lang, Copy> = {
       },
     ],
     getTitle: "Cómo obtenerlo",
-    getLede: "Un comando para macOS y Linux, otro para Windows PowerShell. Los dos instalan el mismo programa.",
+    getLede: "Una línea en la terminal instala el programa. MahBot es gratis y de código abierto.",
     unixLabel: "macOS y Linux",
     winLabel: "Windows (PowerShell)",
-    notes: [
-      "Al instalarse, MahBot arranca cuando la máquina se enciende o cuando inicias sesión, pone el comando <code>mahbot</code> en el PATH y se mantiene actualizado.",
-      "El primer arranque pide una clave de OpenRouter o tu propio endpoint compatible con OpenAI; el resto de la puesta en marcha ocurre en el asistente.",
-      "Requiere macOS 14 o posterior, Linux con glibc 2.35 o posterior, o Windows actual.",
-      "MahBot es gratis y de código abierto; el proveedor del modelo cobra por lo que usa el asistente.",
-    ],
     repositoryLabel: "Repositorio",
     releasesLabel: "Versiones",
     footer: "MahBot — agentes para todos. Código abierto bajo MIT OR Apache-2.0.",

@@ -47,10 +47,49 @@ for lang in en ru es; do
   case $body in *MahBot*) ;; *) fail "/$lang/ did not carry the wordmark" ;; esac
 done
 
+# The install block follows the user agent: one command for a desktop, both when the system is not
+# confidently a desktop. A wrong guess hides the command the visitor needs, so every case is checked.
+has() { printf '%s' "$1" | grep -Fq -- "$2"; }
+
+page_for() { # <user agent; empty means none>
+  if [ -n "$1" ]; then curl -fsS -A "$1" "http://127.0.0.1:$port/en/"; else curl -fsS -H 'User-Agent:' "http://127.0.0.1:$port/en/"; fi
+}
+
+expect_one() { # <label> <user agent> <present> <absent>
+  local body
+  body=$(page_for "$2") || fail "/en/ with $1 user agent did not answer"
+  has "$body" "$3" || fail "/en/ with $1 user agent is missing $3"
+  if has "$body" "$4"; then fail "/en/ with $1 user agent also carries $4"; fi
+}
+
+expect_both() { # <label> <user agent>
+  local body
+  body=$(page_for "$2") || fail "/en/ with $1 user agent did not answer"
+  has "$body" 'install.sh' || fail "/en/ with $1 user agent is missing the shell command"
+  has "$body" 'install.ps1' || fail "/en/ with $1 user agent is missing the PowerShell command"
+}
+
+expect_one Windows 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36' 'install.ps1' 'install.sh'
+expect_one 'desktop macOS' 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15' 'install.sh' 'install.ps1'
+expect_one 'desktop Linux' 'Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:126.0) Gecko/20100101 Firefox/126.0' 'install.sh' 'install.ps1'
+expect_both Android 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36'
+expect_both iOS 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1'
+expect_both iPad 'Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1'
+expect_both Googlebot 'Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'
+expect_both 'an unknown' 'Mozilla/5.0 (X11; FreeBSD amd64)'
+expect_both 'a missing' ''
+
+vary=$(curl -sS -o /dev/null -w '%header{vary}' "http://127.0.0.1:$port/en/")
+case $vary in *User-Agent*) ;; *) fail "/en/ did not declare Vary: User-Agent, got '$vary'" ;; esac
+
+# Declared as client-dependent, but not made uncacheable: repeat visits must stay cheap.
+cache=$(curl -sS -o /dev/null -w '%header{cache-control}' "http://127.0.0.1:$port/en/")
+[ "$cache" = "private, no-cache" ] || fail "/en/ answered Cache-Control '$cache', not private, no-cache"
+
 css=$(curl -sS -o /dev/null -w '%{http_code} %{content_type}' "http://127.0.0.1:$port/styles.css")
 case $css in "200 text/css"*) ;; *) fail "/styles.css answered $css" ;; esac
 
 missing=$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/no-such-page")
 [ "$missing" = "404" ] || fail "a missing path answered $missing"
 
-echo "the compiled artifact served /, /en/, /ru/, /es/ and /styles.css"
+echo "the compiled artifact served /, /en/, /ru/, /es/ and /styles.css, and chose the install command by user agent"

@@ -30,8 +30,13 @@ the project has no dependencies, so a fresh clone needs nothing installed first.
 A language choice is remembered in one cookie that holds the language code and nothing else. The switcher is
 plain links and the page carries no JavaScript.
 
+The install block follows the request's `User-Agent`: a Windows client gets the PowerShell command, a desktop
+macOS or Linux client the shell command, and everyone else — phones, tablets, robots, a missing or unrecognised
+agent — both. Page responses carry `Vary: User-Agent`, so a cache never hands one client another's command.
+
 Served by any plain static file server, `dist/` is a complete site: `/` shows the English page and every
-language stays reachable through the switcher.
+language stays reachable through the switcher. Plain files cannot pick a command, so `dist/` always carries
+both.
 
 ## Deploy
 
