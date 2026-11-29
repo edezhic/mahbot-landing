@@ -89,10 +89,12 @@ The action creates or changes no DNS records.
 
 The site is served over HTTPS only: HTTP answers every request with a permanent redirect to the same path and
 query on `https://mahbot.com`, and `www` lands on the encrypted apex too, so no visitor is ever shown an
-unencrypted copy. The certificate is therefore part of the release: the deploy waits briefly for issuance and,
-if no valid certificate exists for either name when it finishes, the deploy fails, the summary says TLS is the
-reason and the run is red. The proxy keeps its configuration and its certificate storage through that failure,
-so a retry re-attempts issuance instead of starting from a broken state.
+unencrypted copy. The certificate is not part of the release: it lives in the proxy's own storage and a
+rollback does not restore it, so a certificate problem is fixed by re-running the deploy, not by putting an
+older release back. The deploy waits briefly for issuance and, if no valid certificate exists for either name
+when it finishes, the deploy fails, the summary says TLS is the reason and the run is red. The proxy keeps its
+configuration and its certificate storage through that failure, so a retry re-attempts issuance instead of
+starting from a broken state.
 
 ### Verification and rollback
 

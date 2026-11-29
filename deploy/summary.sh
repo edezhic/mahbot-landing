@@ -36,7 +36,7 @@ outcome() { # <rollback> <current>
     failed) echo "**The rollback failed too: the site may be down.** The release that was serving before the run was \`${INSTALL_LIVE:-unknown}\`; what is current now is \`${2:-unknown}\`. Check the droplet." ;;
     restored) echo "\`${2:-unknown}\`, the release that was serving before the run, is back in place." ;;
     kept) echo "\`${2:-${INSTALL_LIVE:-unknown}}\` was already serving and was left in place." ;;
-    torn-down) echo "Nothing was serving before the run, so the release and the service were removed." ;;
+    torn-down) echo "Nothing was serving before the run: the release was removed, and the service was disabled and stopped on a best-effort basis, so it may still be running. Its unit file and the proxy configuration stay." ;;
     *) return 1 ;;
   esac
 }
@@ -44,35 +44,39 @@ outcome() { # <rollback> <current>
 # The install stopped without reporting a rollback: say what is known and nothing more.
 install_stopped() {
   if [ "${INSTALL_SWITCHED:-}" = 1 ]; then
-    echo "**The install switched the release and then stopped without reporting a rollback: the site may be down.**"
+    echo "**The install switched the release and the run lost contact with the server before a rollback was reported: the outcome is unknown, and the site may be running the new release.**"
     return
   fi
   case ${INSTALL_LIVE:-} in
-    "") echo "It stopped before it could read the release that was serving; the site was not touched." ;;
-    none) echo "It failed before the release was switched, and nothing was serving before the run." ;;
-    *) echo "It failed before the release was switched, so \`$INSTALL_LIVE\` is still serving." ;;
+    "") echo "The install never reported which release was serving; the site was not touched unless the connection dropped mid-run." ;;
+    none) echo "The run saw no switch, and nothing was serving before the run." ;;
+    *) echo "The run saw no switch, so \`$INSTALL_LIVE\` should still be serving." ;;
   esac
 }
 
 install_failed() {
   if [ "${INSTALL_TLS:-}" = missing ]; then
-    echo "**Failed during install: no valid certificate for \`$site\` and \`www.$site\`.** The site is never served over plain HTTP and every request redirects to HTTPS, so **a name without a valid certificate cannot serve the site at all**."
+    echo "**Failed during install: a valid certificate is missing for \`$site\` or \`www.$site\`.** The site is never served over plain HTTP and every request redirects to HTTPS, so a name without a valid certificate cannot serve the site at all."
     echo
     echo "The proxy keeps its configuration and its certificate storage, so the next run re-attempts issuance."
     if [ -n "${ACME_REASON:-}" ]; then
       echo
       echo "Proxy log: ${ACME_REASON}"
     fi
+    echo
+    outcome "${INSTALL_ROLLBACK:-}" "${INSTALL_CURRENT:-}" || install_stopped
+    echo
+    echo "**Until the proxy holds a valid certificate for \`$site\` and for \`www.$site\`, the site is not fully serving.**"
   else
     echo "**Failed during install.**"
+    echo
+    outcome "${INSTALL_ROLLBACK:-}" "${INSTALL_CURRENT:-}" || install_stopped
   fi
-  echo
-  outcome "${INSTALL_ROLLBACK:-}" "${INSTALL_CURRENT:-}" || install_stopped
 }
 
 verify_failed() {
   if [ "${ROLLBACK:-}" != success ]; then
-    echo "**Failed verification, and the rollback failed. The site may be down.**"
+    echo "**Failed verification, and the rollback did not complete. The site may be down.**"
     echo
     echo "Check the droplet. The release that was serving before the run was \`${INSTALL_LIVE:-unknown}\`."
     return
@@ -113,14 +117,22 @@ deploy_summary() {
 
   if [ "${ORDER:-}" = failure ]; then
     echo "**Failed.** Could not confirm that this commit is the head of \`main\`; the run did not deploy."
+  elif [ "${ORDER:-}" != success ]; then
+    echo "**The run stopped before it could decide whether to deploy; the site was not touched.**"
   elif [ "${PROCEED:-}" != true ]; then
     echo "**Skipped:** \`main\` moved to a newer commit, so this run did not touch the server. The newer run deploys."
+  elif [ "${INSTALL:-}" = skipped ]; then
+    echo "**Failed before the install ran:** nothing was installed and the site was not touched."
+  elif [ "${INSTALL:-}" = cancelled ]; then
+    echo "**The run was cancelled while the install was running, so its outcome never came back: the site may be running the new release.**"
   elif [ "${INSTALL:-}" = failure ]; then
     install_failed
   elif [ "${VERIFY:-}" = success ]; then
     deployed
   elif [ "${VERIFY:-}" = failure ]; then
     verify_failed
+  elif [ "${VERIFY:-}" = cancelled ]; then
+    echo "**The run was cancelled while the public check was running: the new release is installed but not verified.**"
   else
     echo "**Failed.** See the failed step for the reason."
   fi

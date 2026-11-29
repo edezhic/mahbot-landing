@@ -69,8 +69,8 @@ live_release() {
 
 # True when the proxy holds certificates that verify for both names it serves. The site is HTTPS
 # only, so a deploy without them fails instead of falling back to plain HTTP.
-cert_ready() {
-  local host
+cert_ready() { # <domain>
+  local host domain=${1:?cert_ready needs the apex name it is checking}
   for host in "$domain" "www.$domain"; do
     timeout 5 openssl s_client -connect 127.0.0.1:443 -servername "$host" \
       -verify_hostname "$host" -verify_return_error </dev/null >/dev/null 2>&1 || return 1
@@ -110,8 +110,8 @@ UNIT
 
 # The site is HTTPS only: every HTTP request is answered with a permanent redirect to the same path
 # and query on the encrypted apex, and www lands there too. Nothing is ever served over plain HTTP.
-write_caddyfile() {
-  local port=$1
+write_caddyfile() { # <domain> <port>
+  local domain=${1:?write_caddyfile needs the apex name} port=${2:?write_caddyfile needs the port}
   cat <<CADDY
 {
 	auto_https disable_redirects
@@ -131,10 +131,10 @@ CADDY
 }
 
 # The proxy is only repointed at a configuration the installed caddy has accepted.
-apply_caddy() {
-  local port=$1
+apply_caddy() { # <domain> <port>
+  local domain=${1:?apply_caddy needs the apex name} port=${2:?apply_caddy needs the port}
   caddy_tmp=$(mktemp "/etc/caddy/.Caddyfile.XXXXXX")
-  write_caddyfile "$port" > "$caddy_tmp"
+  write_caddyfile "$domain" "$port" > "$caddy_tmp"
   caddy validate --config "$caddy_tmp" --adapter caddyfile >/dev/null
   chmod 644 "$caddy_tmp"
   mv -f "$caddy_tmp" "$CADDYFILE"
@@ -237,8 +237,8 @@ rollback_site() {
 # Removes what a failed or interrupted attempt leaves behind, so staging cannot accumulate: partial
 # uploads, temporary links, temp unit and proxy files, releases nothing points at, and the state
 # files of the layout before this one. The artifact this run is installing is the one that survives.
-sweep() {
-  local path
+sweep() { # <artifact>
+  local path artifact=${1:?sweep needs the artifact this run is installing}
   rm -rf "$RELEASES"/.*.part "$APP_DIR/current.tmp" "$APP_DIR/had-live" "$APP_DIR/previous"
   rm -rf /etc/systemd/system/."$SERVICE".* /etc/caddy/.Caddyfile.*
   for path in /root/mahbot-landing-*; do
@@ -289,7 +289,7 @@ install_site() {
     useradd --system --no-create-home --shell /usr/sbin/nologin "$SERVICE_USER"
 
   install -d -m 755 "$APP_DIR" "$RELEASES"
-  sweep
+  sweep "$artifact"
 
   if [ ! -f "$ENV_FILE" ]; then
     printf 'PORT=%s\nHOST=127.0.0.1\n' "$DEFAULT_PORT" > "$ENV_FILE"
@@ -334,20 +334,20 @@ install_site() {
     exit 1
   fi
 
-  # The site is HTTPS only, so the certificate is part of the deploy: the proxy is pointed at the
-  # redirecting configuration, which starts issuance, and the deploy fails without a certificate.
-  apply_caddy "$port"
+  # The site is HTTPS only, so a deploy without a certificate fails: the proxy is pointed at the
+  # redirecting configuration, which starts issuance, and the run stops when either name lacks one.
+  apply_caddy "$domain" "$port"
   log "checking for certificates for $domain and www.$domain, waiting up to ${CERT_WAIT}s"
   tls=missing
   deadline=$((SECONDS + CERT_WAIT))
   while :; do
-    if cert_ready; then tls=ready; break; fi
+    if cert_ready "$domain"; then tls=ready; break; fi
     if [ "$SECONDS" -ge "$deadline" ]; then break; fi
     sleep 3
   done
   emit TLS "$tls"
   if [ "$tls" != ready ]; then
-    log "no valid certificate for $domain and www.$domain; the site is not live over HTTPS"
+    log "no valid certificate for $domain or www.$domain; the site is not live over HTTPS"
     acme_log >&2
     exit 1
   fi

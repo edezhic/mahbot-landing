@@ -13,11 +13,27 @@ http=(--resolve "$SITE_DOMAIN:80:$DEPLOY_HOST")
 https=(--resolve "$SITE_DOMAIN:443:$DEPLOY_HOST")
 base="https://$SITE_DOMAIN"
 
+# A request that never answered is reported as that, never as an empty answer.
+probe() { # <url> [curl args...]; sets $code and $location
+  local url=$1 out
+  shift
+  out=$(fields "$@" "$url") || fail "$url did not answer"
+  read -r code location <<<"$out"
+  [ "$code" != 000 ] || fail "$url did not answer"
+}
+
 # The redirect is asserted, never followed blindly: the path and query must survive on the way to
 # the encrypted apex, and plain HTTP must never serve the page.
-read -r code location <<<"$(fields "${http[@]}" "http://$SITE_DOMAIN/en/?probe=1")"
-[ "$code" = 301 ] || fail "http://$SITE_DOMAIN/en/ answered '$code'; it must redirect permanently to HTTPS"
-[ "$location" = "https://$SITE_DOMAIN/en/?probe=1" ] || fail "http://$SITE_DOMAIN/en/ redirected to '$location', not 'https://$SITE_DOMAIN/en/?probe=1'"
+expect_redirect() { # <url> <expected location> [curl args...]
+  local url=$1 expected=$2
+  shift 2
+  probe "$url" "$@"
+  [ "$code" = 301 ] || fail "$url answered '$code'; it must redirect permanently to $expected"
+  [ "$location" = "$expected" ] || fail "$url redirected to '$location', not '$expected'"
+}
+
+target="https://$SITE_DOMAIN/en/?probe=1"
+expect_redirect "http://$SITE_DOMAIN/en/?probe=1" "$target" "${http[@]}"
 
 expect_page() { # <lang>
   local lang=$1 body
@@ -30,8 +46,9 @@ for lang in en ru es; do
   expect_page "$lang"
 done
 
-css=$(request -o /dev/null -w '%{http_code} %{content_type}' "${https[@]}" "$base/styles.css")
-case $css in "200 text/css"*) ;; *) fail "/styles.css answered $css" ;; esac
+css=$(request -o /dev/null -w '%{http_code} %{content_type}' "${https[@]}" "$base/styles.css") ||
+  fail "$base/styles.css did not answer"
+case $css in "200 text/css"*) ;; *) fail "$base/styles.css answered '$css', not 200 text/css" ;; esac
 
 # The entry sends the visitor to their language; the page, not the status, is the proof.
 entry=$(request -L "${https[@]}" "$base/") || fail "$base/ did not answer"
@@ -39,13 +56,7 @@ case $entry in *'<html lang="en"'*) ;; *) fail "the entry did not reach the Engl
 case $entry in *MahBot*) ;; *) fail "the entry did not carry the wordmark" ;; esac
 
 # www lands on the encrypted apex from both schemes; the proxy issues one certificate per hostname.
-target="https://$SITE_DOMAIN/en/?probe=1"
-read -r code location <<<"$(fields --resolve "www.$SITE_DOMAIN:80:$DEPLOY_HOST" "http://www.$SITE_DOMAIN/en/?probe=1")"
-[ "$code" = 301 ] || fail "www over HTTP answered '$code'"
-[ "$location" = "$target" ] || fail "www over HTTP redirected to '$location', not '$target'"
-
-read -r code location <<<"$(fields --resolve "www.$SITE_DOMAIN:443:$DEPLOY_HOST" "https://www.$SITE_DOMAIN/en/?probe=1")"
-[ "$code" = 301 ] || fail "www over HTTPS answered '$code'"
-[ "$location" = "$target" ] || fail "www over HTTPS redirected to '$location', not '$target'"
+expect_redirect "http://www.$SITE_DOMAIN/en/?probe=1" "$target" --resolve "www.$SITE_DOMAIN:80:$DEPLOY_HOST"
+expect_redirect "https://www.$SITE_DOMAIN/en/?probe=1" "$target" --resolve "www.$SITE_DOMAIN:443:$DEPLOY_HOST"
 
 echo "verify: http://$SITE_DOMAIN redirects permanently to https://$SITE_DOMAIN, which serves the page with a valid certificate"
