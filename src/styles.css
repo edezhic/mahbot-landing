@@ -22,6 +22,8 @@ body {
   background: var(--bg);
   color: var(--ink);
   font: 300 clamp(1rem, 0.95rem + 0.2vw, 1.0625rem) / 1.65 var(--sans);
+  /* A long word wraps instead of widening the page. */
+  overflow-wrap: break-word;
 }
 
 /* Film grain: texture, not imagery. */
@@ -65,6 +67,17 @@ a {
   top: 1rem;
 }
 
+/* Read by a screen reader, invisible on screen. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .site-header,
 .site-footer,
 .hero,
@@ -76,37 +89,77 @@ a {
 
 .site-header {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.75rem 1.5rem;
+  justify-content: flex-end;
   padding-block: 1.25rem;
-  border-bottom: 1px solid var(--rule);
 }
 
-.site-wordmark {
-  color: var(--ink);
-  font-weight: 500;
-  letter-spacing: -0.02em;
-  text-decoration: none;
+/* The picker is the browser's own disclosure: it opens and closes without a script. */
+.language-picker {
+  position: relative;
 }
 
-.languages {
+.language-picker summary {
   display: flex;
-  gap: 1.25rem;
-}
-
-.languages a {
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0.35rem 0.5rem;
   color: var(--muted);
   font-size: 0.78rem;
   letter-spacing: 0.1em;
-  text-transform: uppercase;
-  text-decoration: none;
+  cursor: pointer;
+  list-style: none;
 }
 
-.languages a:hover,
-.languages a[aria-current="page"] {
+.language-picker summary::-webkit-details-marker {
+  display: none;
+}
+
+.language-picker summary:hover,
+.language-picker[open] summary {
   color: var(--ink);
+}
+
+.globe {
+  width: 0.95em;
+  height: 0.95em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.25;
+}
+
+/* Only the open list leaves the page's grain overlay (z-index 2) behind. Its own display stays
+   untouched, so a closed picker hides it in every engine. */
+.language-menu {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  right: 0;
+  z-index: 3;
+  min-width: 100%;
+  padding-block: 0.35rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.5rem;
+  background: var(--panel);
+}
+
+.language-menu a {
+  display: block;
+  padding: 0.45rem 1rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.language-menu a:hover,
+.language-menu a[aria-current="page"] {
+  color: var(--ink);
+}
+
+/* The current language is not told apart by colour alone. */
+.language-menu a[aria-current="page"] {
+  font-weight: 500;
 }
 
 /* ------------------------------------------------------------------ hero */
@@ -145,7 +198,9 @@ a {
 
 .hero h1 {
   margin: 0;
-  font-size: clamp(2.75rem, 13vw, 7rem);
+  /* The floor is capped by the viewport too, so doubled text cannot push the name past the
+     edge of a narrow screen. */
+  font-size: clamp(min(2.75rem, 16vw), 13vw, 7rem);
   font-weight: 200;
   letter-spacing: -0.05em;
   line-height: 0.95;
@@ -167,6 +222,8 @@ a {
 
 .button {
   display: inline-block;
+  /* A long translated label wraps instead of running past the screen edge. */
+  max-width: 100%;
   margin-top: 2rem;
   padding: 0.75rem 1.25rem;
   border: 1px solid var(--teal);
@@ -217,7 +274,8 @@ a {
 
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  /* min() lets a column shrink below its usual width when the text is enlarged. */
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
   gap: 1.75rem 2.5rem;
 }
 

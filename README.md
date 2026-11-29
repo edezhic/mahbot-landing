@@ -28,7 +28,8 @@ the project has no dependencies, so a fresh clone needs nothing installed first.
 | `/en/`, `/ru/`, `/es/` | The complete page in each language. Never redirected. |
 
 A language choice is remembered in one cookie that holds the language code and nothing else. The switcher is
-plain links and the page carries no JavaScript.
+the browser's own disclosure: a compact control in the top-right corner showing the current language's
+two-letter code, which opens to list the three languages as plain links. The page carries no JavaScript.
 
 The install block follows the request's `User-Agent`: a Windows client gets the PowerShell command, a desktop
 macOS or Linux client the shell command, and everyone else — phones, tablets, robots, a missing or unrecognised

@@ -44,7 +44,7 @@ entry=$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "http://127.0.0.
 for lang in en ru es; do
   body=$(curl -fsS "http://127.0.0.1:$port/$lang/") || fail "/$lang/ did not answer"
   case $body in *"<html lang=\"$lang\""*) ;; *) fail "/$lang/ did not carry lang=$lang" ;; esac
-  case $body in *MahBot*) ;; *) fail "/$lang/ did not carry the wordmark" ;; esac
+  case $body in *MahBot*) ;; *) fail "/$lang/ did not name MahBot" ;; esac
 done
 
 # The install block follows the user agent: one command for a desktop, both when the system is not

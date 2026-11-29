@@ -39,7 +39,7 @@ expect_page() { # <lang>
   local lang=$1 body
   body=$(request "${https[@]}" "$base/$lang/") || fail "$base/$lang/ did not answer with a valid certificate"
   case $body in *"<html lang=\"$lang\""*) ;; *) fail "$base/$lang/ did not carry lang=$lang" ;; esac
-  case $body in *MahBot*) ;; *) fail "$base/$lang/ did not carry the wordmark" ;; esac
+  case $body in *MahBot*) ;; *) fail "$base/$lang/ did not name MahBot" ;; esac
 }
 
 for lang in en ru es; do
@@ -53,7 +53,7 @@ case $css in "200 text/css"*) ;; *) fail "$base/styles.css answered '$css', not 
 # The entry sends the visitor to their language; the page, not the status, is the proof.
 entry=$(request -L "${https[@]}" "$base/") || fail "$base/ did not answer"
 case $entry in *'<html lang="en"'*) ;; *) fail "the entry did not reach the English page" ;; esac
-case $entry in *MahBot*) ;; *) fail "the entry did not carry the wordmark" ;; esac
+case $entry in *MahBot*) ;; *) fail "the entry did not name MahBot" ;; esac
 
 # www lands on the encrypted apex from both schemes; the proxy issues one certificate per hostname.
 expect_redirect "http://www.$SITE_DOMAIN/en/?probe=1" "$target" --resolve "www.$SITE_DOMAIN:80:$DEPLOY_HOST"

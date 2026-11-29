@@ -28,6 +28,9 @@ const switchLink = (lang: Lang, current: Lang) => {
   return `<a href="/${lang}/" hreflang="${lang}" lang="${lang}"${currentAttr}>${languageName}</a>`;
 };
 
+/** Drawn in the page: the mark costs no image file and no request. */
+const GLOBE = `<svg class="globe" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><ellipse cx="8" cy="8" rx="2.9" ry="6.25"/><path d="M1.75 8h12.5"/></svg>`;
+
 /** One complete page: the only source of both the served and the built HTML. */
 export function renderPage(lang: Lang, install: Install): string {
   const c = content[lang];
@@ -61,10 +64,12 @@ ${alternates}
 <body>
 <a class="skip-link" href="#main">${c.skip}</a>
 <header class="site-header">
-  <a class="site-wordmark" href="/${lang}/">MahBot</a>
-  <nav class="languages" aria-label="${c.languagesLabel}">
-    ${LANGS.map((other) => switchLink(other, lang)).join("\n    ")}
-  </nav>
+  <details class="language-picker">
+    <summary><span>${lang.toUpperCase()}</span><span class="visually-hidden">${c.languagesLabel}</span>${GLOBE}</summary>
+    <nav class="language-menu" aria-label="${c.languagesLabel}">
+      ${LANGS.map((other) => switchLink(other, lang)).join("\n      ")}
+    </nav>
+  </details>
 </header>
 <main id="main">
   <section class="hero">
