@@ -76,47 +76,40 @@ missing `DEPLOY_HOST_KEY` fails the run and says so.
 
 Ubuntu 24.04 on x86-64, reachable as `root` with that key, with 22/80/443 open and `mahbot.com` plus
 `www.mahbot.com` already pointing at it. The droplet is provisioned separately; the action only prepares it to
-serve the site, and it needs nothing installed by hand. The first run installs the Caddy reverse proxy and its
-package dependencies, creates the unprivileged `mahbot-landing` user, and writes:
+serve the site, and it needs nothing installed by hand: the first run installs the Caddy reverse proxy from
+the distribution's packages — 2.6 on Ubuntu 24.04 — and creates the unprivileged `mahbot-landing` user.
 
-- `/opt/mahbot-landing/releases/<commit>/mahbot-landing` — the binary. At most two releases are kept;
-  `current` and `previous` are symlinks switched atomically, so a missing or half-written artifact is never
-  served.
-- `/etc/systemd/system/mahbot-landing.service` — enabled at boot, `Restart=always`, `MemoryMax=256M`,
-  `TasksMax=64`, `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`. The app is a small
-  static server, so the ceiling sits well above its footprint and does not cause a restart loop.
-- `/etc/mahbot-landing.env` — `PORT=8794` and `HOST=127.0.0.1`, written once and never overwritten.
-- `/etc/caddy/Caddyfile` — the site and the `www` redirect, owned by the workflow.
+The app listens on `127.0.0.1:8794` only; the proxy is the only public listener. The service is capped at
+`MemoryMax=256M`, well above the footprint of a static server, so the ceiling does not cause a restart loop.
+To change the port, edit `PORT` in `/etc/mahbot-landing.env` and re-run the workflow.
 
-The app listens on `127.0.0.1:8794` only; the proxy is the only public listener. To change the port, edit
-`PORT` in `/etc/mahbot-landing.env` and re-run the workflow, which restarts the service and repoints the proxy.
+Caddy obtains one certificate per hostname — one for `mahbot.com` and one for `www.mahbot.com` — stores them
+in its own data directory under `/var/lib/caddy` and keeps them across deploys, so a redeploy never re-issues.
+The action creates or changes no DNS records.
 
-Caddy obtains one certificate covering the apex and `www`, stores it in its own data directory under
-`/var/lib/caddy` and keeps it across deploys, so a redeploy never re-issues. HTTP serves the page directly
-instead of redirecting, so it works whether or not a certificate exists; `www` redirects to the apex over the
-scheme the request used. The action creates or changes no DNS records. If issuance has not succeeded when the run ends,
-the deploy is still green, the summary says TLS is pending and why, and the next run retries.
+The site is served over HTTPS only: HTTP answers every request with a permanent redirect to the same path and
+query on `https://mahbot.com`, and `www` lands on the encrypted apex too, so no visitor is ever shown an
+unencrypted copy. The certificate is therefore part of the release: the deploy waits briefly for issuance and,
+if no valid certificate exists for either name when it finishes, the deploy fails, the summary says TLS is the
+reason and the run is red. The proxy keeps its configuration and its certificate storage through that failure,
+so a retry re-attempts issuance instead of starting from a broken state.
 
 ### Verification and rollback
 
-After the switch the workflow verifies from the runner, not from the droplet, with `curl --resolve` pinning
-the droplet's address, so a stale resolver cannot turn a working deploy red. It follows `/` to the language
-page and checks the `MahBot` wordmark and the `lang` attribute on `/en/`, `/ru/` and `/es/`, so a proxy
-placeholder cannot pass. A failed verification restores the previous release and turns the run red; if there
-is no distinct previous release, the artifact that was already serving is left in place. A first install that
-never served is torn down — the service disabled and the proxy site removed — and the run says what failed.
-
-Deploys are serialised by a `deploy-production` concurrency group and a stale-commit guard: two pushes never
-interleave, and an older run never deploys after a newer one. A build-only run never joins that queue.
-Re-running the deploy for the head commit converges the machine without accumulating releases, units or proxy
-sites; a re-run of an older commit is skipped.
+After the switch the workflow checks the public address from the runner: that HTTP redirects permanently to
+HTTPS with the path and query intact, that the page and its stylesheet are served over the encrypted address
+in all three languages, and that `www` lands on the encrypted apex. A failed check turns the run red and puts
+back the release that was serving before the run; a first install that never served is removed instead. The
+summary names the release that is serving after a rollback, and says plainly when a rollback could not
+complete and the site may be down.
 
 ### First deploy
 
 Set the four secrets and the `SITE_DOMAIN` variable, then push to `main` (or run the workflow manually with
-**build only** unchecked). That is the whole procedure; the droplet is already provisioned. To exercise the
-no-credentials path, run the workflow in a fork without secrets: build and smoke run, the deploy is skipped,
-and the run is green.
+**build only** unchecked). That is the whole procedure; the droplet is already provisioned. The first run is
+green only once the certificates exist for both names, so a domain whose DNS does not resolve to the droplet
+yet shows up as a red deploy that says TLS is the reason. To exercise the no-credentials path, run the
+workflow in a fork without secrets: build and smoke run, the deploy is skipped, and the run is green.
 
 The local tunnel is a preview only: it serves `dist/` as static files, so its `/` is the English page, while
 production `/` redirects to the visitor's language. That difference is expected.

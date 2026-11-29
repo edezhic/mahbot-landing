@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# Runs on the deploy host. `install` converges the machine and switches the artifact;
-# `rollback` restores the previous artifact, keeps one that was already live, or disables a first install.
+# Runs on the deploy host.
+#   install <release> <domain> <artifact> <checksum>
+#   rollback <release> <live>
+#   acme-log
+# Progress goes to stderr; the KEY=VALUE lines on stdout are read by the workflow.
 set -euo pipefail
 
 APP_DIR=/opt/mahbot-landing
@@ -11,19 +14,18 @@ ENV_FILE=/etc/mahbot-landing.env
 CADDYFILE=/etc/caddy/Caddyfile
 DEFAULT_PORT=8794
 MEMORY_MAX=256M
+CERT_WAIT=90
 
 action=${1:?usage: remote.sh install|rollback|acme-log}
 release=${2:-}
-domain=${3:-}
-artifact=${4:-}
-checksum=${5:-}
+live=""
 switched=0
-had_live=0
 staging=""
 unit=""
 caddy_tmp=""
 
 log() { printf '%s\n' "$*" >&2; }
+emit() { printf '%s=%s\n' "$1" "$2"; }
 
 effective_port() {
   local port=""
@@ -46,6 +48,33 @@ app_answers() {
     sleep 1
   done
   return 1
+}
+
+# The commit of the release that is serving now, or `none` when nothing is installed.
+# Anything else is unreadable, and the caller must fail rather than read it as a first install.
+live_release() {
+  local target
+  if [ ! -L "$APP_DIR/current" ] && [ ! -e "$APP_DIR/current" ]; then
+    printf 'none\n'
+    return 0
+  fi
+  [ -L "$APP_DIR/current" ] || return 1
+  target=$(readlink -f "$APP_DIR/current") || return 1
+  [ -d "$target" ] || return 1
+  case $target in "$RELEASES"/*) ;; *) return 1 ;; esac
+  target=${target##*/}
+  [[ "$target" =~ ^[0-9a-f]{40}$ ]] || return 1
+  printf '%s\n' "$target"
+}
+
+# True when the proxy holds certificates that verify for both names it serves. The site is HTTPS
+# only, so a deploy without them fails instead of falling back to plain HTTP.
+cert_ready() {
+  local host
+  for host in "$domain" "www.$domain"; do
+    timeout 5 openssl s_client -connect 127.0.0.1:443 -servername "$host" \
+      -verify_hostname "$host" -verify_return_error </dev/null >/dev/null 2>&1 || return 1
+  done
 }
 
 write_unit() {
@@ -79,8 +108,8 @@ WantedBy=multi-user.target
 UNIT
 }
 
-# HTTP never redirects to HTTPS: a certificate that is not ready must not break the page.
-# www redirects to the apex over the scheme the visitor used.
+# The site is HTTPS only: every HTTP request is answered with a permanent redirect to the same path
+# and query on the encrypted apex, and www lands there too. Nothing is ever served over plain HTTP.
 write_caddyfile() {
   local port=$1
   cat <<CADDY
@@ -88,24 +117,38 @@ write_caddyfile() {
 	auto_https disable_redirects
 }
 
-http://$domain, http://www.$domain, https://$domain, https://www.$domain {
+http://$domain, http://www.$domain {
+	redir https://$domain{uri} permanent
+}
+
+https://$domain, https://www.$domain {
 	@www host www.$domain
-	redir @www {scheme}://$domain{uri} permanent
+	redir @www https://$domain{uri} permanent
 	encode zstd gzip
-	reverse_proxy 127.0.0.1:$port {
-		transport http {
-			keepalive 5s
-		}
-	}
+	reverse_proxy 127.0.0.1:$port
 }
 CADDY
 }
 
-# Keep exactly the current and the previous release: enough to roll back, nothing to accumulate.
+# The proxy is only repointed at a configuration the installed caddy has accepted.
+apply_caddy() {
+  local port=$1
+  caddy_tmp=$(mktemp "/etc/caddy/.Caddyfile.XXXXXX")
+  write_caddyfile "$port" > "$caddy_tmp"
+  caddy validate --config "$caddy_tmp" --adapter caddyfile >/dev/null
+  chmod 644 "$caddy_tmp"
+  mv -f "$caddy_tmp" "$CADDYFILE"
+  caddy_tmp=""
+  systemctl enable caddy >/dev/null
+  systemctl reload-or-restart caddy
+}
+
+# Keeps the release that is current and the one that was serving before this run: enough to
+# roll back, nothing to accumulate.
 prune() {
-  local keep=() link dir kept
-  for link in current previous; do
-    if [ -L "$APP_DIR/$link" ]; then keep+=("$(readlink -f "$APP_DIR/$link")"); fi
+  local live=$1 keep=() link dir kept
+  for link in "$APP_DIR/current" "$RELEASES/$live"; do
+    if [ -e "$link" ]; then keep+=("$(readlink -f "$link")"); fi
   done
   for dir in "$RELEASES"/*; do
     [ -d "$dir" ] || continue
@@ -118,61 +161,102 @@ prune() {
   done
 }
 
+# Puts back the release that was serving before the run, never an older one, and undoes a first
+# install. `live` comes from the run that is asking, so no state file is read back.
 rollback_site() {
-  local target port failed
-  failed=$(readlink -f "${RELEASES:?}/$release" 2>/dev/null || true)
-  if [ -f "$APP_DIR/had-live" ]; then had_live=$(cat "$APP_DIR/had-live"); fi
+  local target port current mode
+  target=$RELEASES/$release
+  port=$(effective_port)
 
-  if [ -L "$APP_DIR/previous" ] && target=$(readlink -f "$APP_DIR/previous") && [ -d "$target" ] && [ "$target" != "$failed" ]; then
-    ln -sfn "$target" "$APP_DIR/current.tmp"
-    mv -T "$APP_DIR/current.tmp" "$APP_DIR/current"
-    rm -f "$APP_DIR/previous"
-    systemctl restart "$SERVICE"
-    rm -rf "${RELEASES:?}/$release"
-    port=$(effective_port)
-    if app_answers "$port"; then
-      log "rolled back to $target"
-      printf 'ROLLBACK=restored\n'
-    else
-      log "rolled back to $target, but it did not answer on 127.0.0.1:$port"
-      printf 'ROLLBACK=failed\n'
-      return 1
+  if [ "$live" = none ]; then
+    # Nothing was serving before the run: leave no half-configured service behind. The proxy keeps
+    # its configuration and its certificate storage, so a retry re-attempts issuance from a working
+    # state instead of a blank one.
+    log "nothing was serving before the run: disabling the service and removing the release"
+    systemctl disable --now "$SERVICE" >/dev/null 2>&1 || true
+    rm -f "$APP_DIR/current" "$APP_DIR/current.tmp"
+    rm -rf "$target"
+    emit ROLLBACK torn-down
+    emit CURRENT none
+    return 0
+  fi
+
+  if [ "$live" = "$release" ]; then
+    # This run reinstalled the release that was already serving: keep it, and put back the binary
+    # it replaced if the new one never answered.
+    if [ -f "$target/.mahbot-landing.old" ]; then
+      mv -f "$target/.mahbot-landing.old" "$target/mahbot-landing" ||
+        log "could not put back the binary that was serving before the run"
     fi
-    return 0
+    if systemctl restart "$SERVICE" && app_answers "$port"; then
+      log "kept $live, the release that was serving before the run"
+      emit ROLLBACK kept
+      emit CURRENT "$live"
+      return 0
+    fi
+    log "$live, the release that was serving before the run, did not answer on 127.0.0.1:$port"
+    emit ROLLBACK failed
+    emit CURRENT "$live"
+    return 1
   fi
 
-  if [ "${had_live:-0}" = 1 ]; then
-    # This release was already serving before the run: keep it instead of taking the site down.
-    systemctl restart "$SERVICE" || {
-      log "no distinct previous release; restarting $release failed"
-      printf 'ROLLBACK=failed\n'
-      return 1
-    }
-    log "no distinct previous release; kept $release"
-    printf 'ROLLBACK=kept\n'
-    return 0
+  if [ ! -d "$RELEASES/$live" ]; then
+    log "the release that was serving before the run ($live) is gone; the site may be down"
+    emit ROLLBACK failed
+    emit CURRENT "$(live_release 2>/dev/null || printf 'unknown')"
+    return 1
   fi
 
-  # First install: leave no half-configured service and no placeholder proxy site.
-  log "no previous artifact: disabling the service and removing the proxy site"
-  systemctl disable --now "$SERVICE" >/dev/null 2>&1 || true
-  rm -f "$APP_DIR/current" "$APP_DIR/previous" "$APP_DIR/current.tmp"
-  rm -rf "${RELEASES:?}/$release"
-  if [ -d "$(dirname "$CADDYFILE")" ]; then
-    printf '# No site is configured.\n' > "$CADDYFILE"
-    systemctl reload-or-restart caddy >/dev/null 2>&1 || true
+  current=$(live_release 2>/dev/null || true)
+  if [ "$current" = "$live" ]; then
+    log "$live is already current; nothing to switch"
+    mode=kept
+  elif ln -sfn "$RELEASES/$live" "$APP_DIR/current.tmp" &&
+    mv -T "$APP_DIR/current.tmp" "$APP_DIR/current"; then
+    mode=restored
+  else
+    rm -f "$APP_DIR/current.tmp"
+    log "could not switch the current release back to $live"
+    emit ROLLBACK failed
+    emit CURRENT "$(live_release 2>/dev/null || printf 'unknown')"
+    return 1
   fi
-  printf 'ROLLBACK=torn-down\n'
+  rm -rf "$target"
+  if systemctl restart "$SERVICE" && app_answers "$port"; then
+    log "$live answers on 127.0.0.1:$port; the rollback is $mode"
+    emit ROLLBACK "$mode"
+    emit CURRENT "$live"
+    return 0
+  fi
+  log "$live is current but does not answer on 127.0.0.1:$port"
+  emit ROLLBACK failed
+  emit CURRENT "$live"
+  return 1
+}
+
+# Removes what a failed or interrupted attempt leaves behind, so staging cannot accumulate: partial
+# uploads, temporary links, temp unit and proxy files, releases nothing points at, and the state
+# files of the layout before this one. The artifact this run is installing is the one that survives.
+sweep() {
+  local path
+  rm -rf "$RELEASES"/.*.part "$APP_DIR/current.tmp" "$APP_DIR/had-live" "$APP_DIR/previous"
+  rm -rf /etc/systemd/system/."$SERVICE".* /etc/caddy/.Caddyfile.*
+  for path in /root/mahbot-landing-*; do
+    [ -e "$path" ] || continue
+    if [ "$path" = "$artifact" ]; then continue; fi
+    rm -rf "$path"
+  done
+  prune "$live"
 }
 
 install_site() {
-  local port target current_target
+  local port target tls deadline
 
   cleanup() {
     local status=$?
     rm -f "${artifact:-}" "${staging:-}" "${unit:-}" "${caddy_tmp:-}" 2>/dev/null || true
     if [ "$status" -ne 0 ] && [ "$switched" -eq 1 ]; then
-      log "install failed after the switch; restoring the previous state"
+      log "install failed after the switch; restoring what was serving"
       rollback_site || true
     fi
     exit "$status"
@@ -187,6 +271,13 @@ install_site() {
   [[ "$domain" != www.* ]] || { log "domain must be the apex name, without www"; exit 2; }
   [ -n "$artifact" ] && [ -n "$checksum" ] || { log "artifact and checksum are required"; exit 2; }
 
+  # What is serving now travels with the run: the rollback step is told what to put back instead of
+  # reading it back from the machine. An unreadable state must never pass for a first install.
+  live=$(live_release) ||
+    { log "cannot read the release that is serving; refusing to touch the site"; exit 1; }
+  emit LIVE "$live"
+  log "the release serving before this run: $live"
+
   if ! command -v caddy >/dev/null 2>&1; then
     log "installing the proxy"
     export DEBIAN_FRONTEND=noninteractive
@@ -198,7 +289,7 @@ install_site() {
     useradd --system --no-create-home --shell /usr/sbin/nologin "$SERVICE_USER"
 
   install -d -m 755 "$APP_DIR" "$RELEASES"
-  rm -f "$RELEASES"/.*.part 2>/dev/null || true
+  sweep
 
   if [ ! -f "$ENV_FILE" ]; then
     printf 'PORT=%s\nHOST=127.0.0.1\n' "$DEFAULT_PORT" > "$ENV_FILE"
@@ -213,28 +304,27 @@ install_site() {
     log "the uploaded artifact does not match its checksum"
     exit 1
   fi
-  install -d -m 755 "$RELEASES/$release"
-  mv -f "$staging" "$RELEASES/$release/mahbot-landing"
-
-  had_live=0
-  if [ -L "$APP_DIR/current" ] && [ -d "$(readlink -f "$APP_DIR/current")" ]; then had_live=1; fi
-  printf '%s\n' "$had_live" > "$APP_DIR/had-live"
-
-  target=$(readlink -f "$RELEASES/$release")
-  if [ -L "$APP_DIR/current" ]; then
-    current_target=$(readlink -f "$APP_DIR/current")
-    if [ "$current_target" != "$target" ]; then
-      ln -sfn "$current_target" "$APP_DIR/previous"
-    fi
+  target=$RELEASES/$release
+  install -d -m 755 "$target"
+  # A re-run of the commit that is already serving keeps the binary that works until the new one
+  # has answered.
+  if [ "$live" = "$release" ] && [ -f "$target/mahbot-landing" ]; then
+    mv -f "$target/mahbot-landing" "$target/.mahbot-landing.old"
   fi
-  ln -sfn "$target" "$APP_DIR/current.tmp"
-  mv -T "$APP_DIR/current.tmp" "$APP_DIR/current"
+  mv -f "$staging" "$target/mahbot-landing"
+  staging=""
   switched=1
+
+  ln -sfn "$target" "$APP_DIR/current.tmp"
+  # The site is about to be switched: say so, in case the connection dies before the rollback does.
+  emit SWITCHED 1
+  mv -T "$APP_DIR/current.tmp" "$APP_DIR/current"
 
   unit=$(mktemp "/etc/systemd/system/.$SERVICE.XXXXXX")
   write_unit > "$unit"
   chmod 644 "$unit"
   mv -f "$unit" "/etc/systemd/system/$SERVICE.service"
+  unit=""
   systemctl daemon-reload
   systemctl enable "$SERVICE" >/dev/null
   systemctl restart "$SERVICE"
@@ -244,18 +334,27 @@ install_site() {
     exit 1
   fi
 
-  # The proxy is only repointed at a configuration Caddy has accepted.
-  caddy_tmp=$(mktemp "/etc/caddy/.Caddyfile.XXXXXX")
-  write_caddyfile "$port" > "$caddy_tmp"
-  caddy validate --config "$caddy_tmp" --adapter caddyfile >/dev/null
-  chmod 644 "$caddy_tmp"
-  mv -f "$caddy_tmp" "$CADDYFILE"
-  systemctl enable caddy >/dev/null
-  systemctl reload-or-restart caddy
+  # The site is HTTPS only, so the certificate is part of the deploy: the proxy is pointed at the
+  # redirecting configuration, which starts issuance, and the deploy fails without a certificate.
+  apply_caddy "$port"
+  log "checking for certificates for $domain and www.$domain, waiting up to ${CERT_WAIT}s"
+  tls=missing
+  deadline=$((SECONDS + CERT_WAIT))
+  while :; do
+    if cert_ready; then tls=ready; break; fi
+    if [ "$SECONDS" -ge "$deadline" ]; then break; fi
+    sleep 3
+  done
+  emit TLS "$tls"
+  if [ "$tls" != ready ]; then
+    log "no valid certificate for $domain and www.$domain; the site is not live over HTTPS"
+    acme_log >&2
+    exit 1
+  fi
 
-  prune
+  rm -f "$target/.mahbot-landing.old"
   switched=0
-  log "installed $release; the app listens on 127.0.0.1:$port"
+  log "installed $release; the app listens on 127.0.0.1:$port; TLS $tls"
 }
 
 acme_log() {
@@ -264,9 +363,19 @@ acme_log() {
 }
 
 case $action in
-  install) install_site ;;
+  install)
+    domain=${3:-}
+    artifact=${4:-}
+    checksum=${5:-}
+    install_site
+    ;;
   rollback)
     [[ "$release" =~ ^[0-9a-f]{40}$ ]] || { log "release is not a full commit hash"; exit 2; }
+    live=${3:-}
+    if [ "$live" != none ] && [[ ! "$live" =~ ^[0-9a-f]{40}$ ]]; then
+      log "rollback needs the release that was serving before the run"
+      exit 2
+    fi
     rollback_site
     ;;
   acme-log) acme_log ;;

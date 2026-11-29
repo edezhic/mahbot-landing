@@ -17,7 +17,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-fail() { echo "smoke: $*" >&2; exit 1; }
+# The verdict is one line on stdout, so the workflow can report it whether the check passed or
+# failed; diagnostics go to stderr with the step log.
+fail() { echo "$*"; exit 1; }
 
 # A .env in the working directory must not override the defaults: the artifact is
 # compiled with --no-compile-autoload-dotenv.
@@ -51,4 +53,4 @@ case $css in "200 text/css"*) ;; *) fail "/styles.css answered $css" ;; esac
 missing=$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/no-such-page")
 [ "$missing" = "404" ] || fail "a missing path answered $missing"
 
-echo "smoke: / redirects to /en/; /en/ /ru/ /es/ and /styles.css answered from the compiled artifact"
+echo "the compiled artifact served /, /en/, /ru/, /es/ and /styles.css"

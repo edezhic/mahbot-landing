@@ -19,13 +19,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
 
       - name: Compile the Linux artifact
+        id: compile
         run: |
           bun build --compile \
             --target=bun-linux-x64-baseline \
@@ -34,11 +35,21 @@ jobs:
             --outfile mahbot-landing \
             server.ts
           file mahbot-landing
+          echo "bytes=$(stat -c %s mahbot-landing | numfmt --to=iec)" >> "$GITHUB_OUTPUT"
 
       - name: Smoke the compiled artifact
-        run: bash deploy/smoke.sh ./mahbot-landing
+        id: smoke
+        run: |
+          set -euo pipefail
+          status=0
+          result=$(bash deploy/smoke.sh ./mahbot-landing) || status=$?
+          printf '%s\n' "$result"
+          # Reported even from a failed check: the summary says what the artifact actually did.
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+          exit "$status"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
+        id: upload
         with:
           name: mahbot-landing-linux-x64
           path: mahbot-landing
@@ -46,16 +57,15 @@ jobs:
           retention-days: 7
 
       - name: Summary
-        run: |
-          {
-            echo "## Build"
-            echo
-            echo "- \`mahbot-landing\`: Linux x86-64 baseline binary, $(stat -c %s mahbot-landing | numfmt --to=iec) bytes."
-            echo "- Smoke: \`/\` redirected to \`/en/\`; \`/en/\`, \`/ru/\` and \`/es/\` answered from the compiled artifact; \`/styles.css\` was served as CSS."
-            if [ "${{ inputs.build_only }}" = "true" ]; then
-              echo "- Manual build-only run: the server was not touched."
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
+        if: always()
+        env:
+          COMPILE: ${{ steps.compile.outcome }}
+          BYTES: ${{ steps.compile.outputs.bytes }}
+          SMOKE: ${{ steps.smoke.outcome }}
+          SMOKE_RESULT: ${{ steps.smoke.outputs.result }}
+          UPLOAD: ${{ steps.upload.outcome }}
+          BUILD_ONLY: ${{ inputs.build_only }}
+        run: bash deploy/summary.sh build
 
   deploy:
     name: Deploy
@@ -73,7 +83,7 @@ jobs:
       DEPLOY_HOST_KEY: ${{ secrets.DEPLOY_HOST_KEY }}
       SITE_DOMAIN: ${{ vars.SITE_DOMAIN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Check the deployment configuration
         id: config
@@ -117,7 +127,7 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         if: steps.order.outputs.proceed == 'true'
         with:
           name: mahbot-landing-linux-x64
@@ -137,7 +147,18 @@ jobs:
           set -euo pipefail
           artifact="/root/mahbot-landing-$GITHUB_SHA"
           checksum=$(sha256sum "$RUNNER_TEMP/artifact/mahbot-landing" | cut -d' ' -f1)
-          bash deploy/ssh.sh "bash -s -- install '$GITHUB_SHA' '$SITE_DOMAIN' '$artifact' '$checksum'" < deploy/remote.sh
+          status=0
+          bash deploy/ssh.sh "bash -s -- install '$GITHUB_SHA' '$SITE_DOMAIN' '$artifact' '$checksum'" \
+            < deploy/remote.sh | tee "$RUNNER_TEMP/install.out" || status=$?
+          # Read even from a failed install: the summary and the rollback need what it reported.
+          {
+            echo "live=$(sed -n 's/^LIVE=//p' "$RUNNER_TEMP/install.out" | tail -n 1)"
+            echo "switched=$(sed -n 's/^SWITCHED=//p' "$RUNNER_TEMP/install.out" | tail -n 1)"
+            echo "tls=$(sed -n 's/^TLS=//p' "$RUNNER_TEMP/install.out" | tail -n 1)"
+            echo "rollback=$(sed -n 's/^ROLLBACK=//p' "$RUNNER_TEMP/install.out" | tail -n 1)"
+            echo "current=$(sed -n 's/^CURRENT=//p' "$RUNNER_TEMP/install.out" | tail -n 1)"
+          } >> "$GITHUB_OUTPUT"
+          exit "$status"
 
       - name: Verify the public site
         id: verify
@@ -146,7 +167,7 @@ jobs:
 
       - name: Collect the certificate reason
         id: acme
-        if: steps.order.outputs.proceed == 'true' && steps.verify.outputs.mode == 'http'
+        if: failure() && steps.install.outputs.tls == 'missing'
         run: |
           set -euo pipefail
           reason=$(bash deploy/ssh.sh "bash -s -- acme-log" < deploy/remote.sh || true)
@@ -157,8 +178,15 @@ jobs:
         if: failure() && steps.install.outcome == 'success' && steps.verify.outcome == 'failure'
         run: |
           set -euo pipefail
-          mode=$(bash deploy/ssh.sh "bash -s -- rollback '$GITHUB_SHA'" < deploy/remote.sh | sed -n 's/^ROLLBACK=//p')
-          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          status=0
+          out=$(bash deploy/ssh.sh "bash -s -- rollback '$GITHUB_SHA' '${{ steps.install.outputs.live }}'" \
+            < deploy/remote.sh) || status=$?
+          printf '%s\n' "$out"
+          {
+            echo "mode=$(printf '%s\n' "$out" | sed -n 's/^ROLLBACK=//p' | tail -n 1)"
+            echo "current=$(printf '%s\n' "$out" | sed -n 's/^CURRENT=//p' | tail -n 1)"
+          } >> "$GITHUB_OUTPUT"
+          exit "$status"
 
       - name: Summary
         if: always()
@@ -168,11 +196,15 @@ jobs:
           PROCEED: ${{ steps.order.outputs.proceed }}
           ORDER: ${{ steps.order.outcome }}
           INSTALL: ${{ steps.install.outcome }}
+          INSTALL_LIVE: ${{ steps.install.outputs.live }}
+          INSTALL_SWITCHED: ${{ steps.install.outputs.switched }}
+          INSTALL_ROLLBACK: ${{ steps.install.outputs.rollback }}
+          INSTALL_CURRENT: ${{ steps.install.outputs.current }}
+          INSTALL_TLS: ${{ steps.install.outputs.tls }}
           VERIFY: ${{ steps.verify.outcome }}
           ROLLBACK: ${{ steps.rollback.outcome }}
           ROLLBACK_MODE: ${{ steps.rollback.outputs.mode }}
-          TLS_MODE: ${{ steps.verify.outputs.mode }}
-          TLS_REASON: ${{ steps.verify.outputs.reason }}
+          ROLLBACK_CURRENT: ${{ steps.rollback.outputs.current }}
           ACME_REASON: ${{ steps.acme.outputs.reason }}
           COMMIT: ${{ github.sha }}
-        run: bash deploy/summary.sh
+        run: bash deploy/summary.sh deploy
