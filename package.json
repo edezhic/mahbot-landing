@@ -1,0 +1,12 @@
+{
+  "name": "mahbot-landing",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "bun": ">=1.2"
+  },
+  "scripts": {
+    "build": "bun build.ts",
+    "start": "bun build.ts && bun server.ts"
+  }
+}
