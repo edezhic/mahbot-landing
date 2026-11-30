@@ -88,11 +88,10 @@ spare a repeat visit and short enough that new artwork does not stay invisible f
 ## Delivery
 
 Every page is one request: the styles travel inside the document, stripped of the comments that document
-them in the source. The icon files are separate and do not count against a page's size budget; the two
-declarations themselves cost a few compressed bytes of it. The browser fetches an icon for its own chrome,
-not as part of the page. The GitHub mark in the footer is drawn in the page, so it costs no file and no
-request. The server keeps `/styles.css` answering, so a page left in a browser's cache from before the
-change is not rendered unstyled.
+them in the source. The icon files are separate: the browser fetches an icon for its own chrome, not as
+part of the page. The GitHub mark in the footer is drawn in the page, so it costs no file and no request.
+The server keeps `/styles.css` answering, so a page left in a browser's cache from before the change is
+not rendered unstyled.
 
 The footer names the product's newest published release, fetched by the running site and never by the
 visitor's browser. One request every five minutes goes to GitHub's newest-release endpoint, which skips
@@ -126,10 +125,10 @@ The build pins Bun 1.4.5 and runs `bun build --compile --target=bun-linux-x64-ba
 no language runtime; autoloading of `.env` and `bunfig.toml` is disabled, so only the unit's environment
 configures it. Every run starts the artifact on a port proven free and smoke-tests it there, so a check can
 never measure a stale process: the entry answers with the page in the visitor's language, the page is one
-request within its size budget, compression and the validator are what the site promises, the twelve
-capability pages answer within their own budgets and vary by encoding alone, and a page view writes no cookie
-while a pick in the switcher writes one, for the session only — and a pick on a capability page lands on that
-page in the language it names. The footer's release is checked against a stub the smoke run drives: the
+request and arrives compressed in the coding the client asked for, its validator is confirmable, the twelve
+capability pages answer and vary by encoding alone, and a page view writes no cookie while a pick in the
+switcher writes one, for the session only — and a pick on a capability page lands on that page in the
+language it names. The footer's release is checked against a stub the smoke run drives: the
 version appears on all fifteen pages in their own language, a published release changes every page's
 validator so no held copy is confirmed, a failing check keeps the last version and logs it, and a site that
 has never had one serves without it.

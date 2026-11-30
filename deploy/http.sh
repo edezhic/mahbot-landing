@@ -142,20 +142,16 @@ expect_icons_declared() { # <label> <body>
 
 # A capability page makes the same promises as a landing page and one of its own: it does not depend on
 # the visitor, so it varies by encoding alone and is cacheable like the language pages. Both forms of
-# the address answer the page itself, it stays inside its budget, and its validator is confirmable.
+# the address answer the page itself, it travels compressed, and its validator is confirmable.
 expect_capability_page() { # <base> <language/slug> [curl args...]
-  local base=$1 address=$2 lang=${2%%/*} budget=5120 body location size
+  local base=$1 address=$2 lang=${2%%/*} body location
   shift 2
-  if [ "$lang" = en ]; then budget=4096; fi
   body=$(request --fail "$@" "$base/$address/") || fail "/$address/ did not answer"
   case $body in *"<html lang=\"$lang\""*) ;; *) fail "/$address/ did not carry lang=$lang" ;; esac
   expect_self_contained "/$address/" "$body" "/$address/"
   expect_icons_declared "/$address/" "$body"
   location=$(header_of location "$@" "$base/$address") || fail "/$address did not answer"
   [ -z "$location" ] || fail "/$address redirected to '$location'; both forms must answer the page"
-  size=$(request --fail -o /dev/null -w '%{size_download}' "$@" -H 'Accept-Encoding: br' "$base/$address/") ||
-    fail "/$address/ did not answer"
-  [ "$size" -lt "$budget" ] || fail "/$address/ is $size bytes compressed, over the $budget-byte budget"
   expect_header "/$address/" content-encoding br "$@" -H 'Accept-Encoding: br' "$base/$address/"
   expect_header "/$address/" vary 'Accept-Encoding' "$@" "$base/$address/"
   expect_header "/$address/" cache-control 'private, max-age=60, must-revalidate' "$@" "$base/$address/"

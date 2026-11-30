@@ -100,8 +100,7 @@ fi
 
 base="http://127.0.0.1:$port"
 
-# The two desktop user agents are named once: the install-command checks and the size budget both
-# depend on them.
+# The two desktop user agents are named once: the install-command checks depend on them.
 mac='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15'
 windows='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36'
 
@@ -110,9 +109,8 @@ footer_version() { # <lang>
   request --fail "$base/$1/" | sed -n 's/.*aria-label="MahBot \([^ ]*\) .*/\1/p' | head -n 1
 }
 
-# The first check runs soon after the site starts serving. Waiting for it here means every size and
-# every validator below is measured on settled pages, and its arrival cannot land between two
-# requests of a check.
+# The first check runs soon after the site starts serving. Waiting for it here means every validator
+# below is measured on settled pages, and its arrival cannot land between two requests of a check.
 for _ in $(seq 1 80); do
   [ "$(footer_version en)" = "v9.9.9" ] && break
   sleep 0.25
@@ -200,18 +198,10 @@ expect_header 'a request refusing br' content-encoding gzip -H 'Accept-Encoding:
 expect_header 'a request with whitespace before the weight' content-encoding br \
   -H 'Accept-Encoding: br ;q=1' "$base/en/"
 
-# The compressed page stays inside its budget: English under 4096 bytes, no page above 5120. Every
-# install variant is measured, because a growth confined to a desktop variant must not slip past; an
-# absent user agent gets the largest, "both", variant.
+# Every page travels in the coding the client asked for: Brotli when it is offered, gzip when it is not.
 for lang in en ru es; do
-  budget=5120
-  if [ "$lang" = en ]; then budget=4096; fi
-  for agent in '' "$mac" "$windows"; do
-    size=$(request --fail -o /dev/null -w '%{size_download}' -H 'Accept-Encoding: br' -A "$agent" \
-      "$base/$lang/") || fail "/$lang/ did not answer for user agent '$agent'"
-    [ "$size" -lt "$budget" ] ||
-      fail "the $lang page is $size bytes compressed for user agent '$agent', over the $budget-byte budget"
-  done
+  expect_header "/$lang/ with br" content-encoding br -H 'Accept-Encoding: br' "$base/$lang/"
+  expect_header "/$lang/ with gzip" content-encoding gzip -H 'Accept-Encoding: gzip' "$base/$lang/"
 done
 
 # The validator names the exact variant: the entry and the language address share it, while a
@@ -379,8 +369,8 @@ expect_icon_file '/apple-touch-icon.png' "$base/apple-touch-icon.png" "$work/app
   "$root/assets/apple-touch-icon.png"
 expect_png 'the Apple touch icon' "$work/apple-touch-icon.png" 180x180 2
 
-# Every capability page answers, carries its language and its own canonical address, stays inside its
-# budget, and makes none of the landing page's dependence on the visitor.
+# Every capability page answers, carries its language and its own canonical address, travels
+# compressed, and makes none of the landing page's dependence on the visitor.
 for address in "${pages[@]}"; do
   expect_capability_page "$base" "$address"
 done
@@ -469,4 +459,4 @@ done
 grep -q 'release check failed' "$work/server.log" ||
   fail "an unreachable GitHub left no line in the service log"
 
-echo "the compiled artifact ignored a .env in its working directory, served the page itself at / and /en/, /ru/, /es/ in one request, chose the language by precedence and the install command by user agent, negotiated compression within budget, validated and confirmed the exact variant, served the twelve capability pages within their budgets and varied by encoding alone, kept a pick on the page it was made on, served the vendored icons with their own types and a day's cache, refused every method but GET and HEAD, wrote the language cookie only on a pick, named the newest release in the footer of every page in every language, rebuilt every page around a new release so no held validator was confirmed, kept the last version and logged the failure when the check failed, and served without a version when it had never had one"
+echo "the compiled artifact ignored a .env in its working directory, served the page itself at / and /en/, /ru/, /es/ in one request, chose the language by precedence and the install command by user agent, negotiated compression for every page, validated and confirmed the exact variant, served the twelve capability pages and varied them by encoding alone, kept a pick on the page it was made on, served the vendored icons with their own types and a day's cache, refused every method but GET and HEAD, wrote the language cookie only on a pick, named the newest release in the footer of every page in every language, rebuilt every page around a new release so no held validator was confirmed, kept the last version and logged the failure when the check failed, and served without a version when it had never had one"

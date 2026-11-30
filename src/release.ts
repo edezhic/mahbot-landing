@@ -28,7 +28,7 @@ async function latest(): Promise<Release> {
   const { tag_name: version, html_url: url } = await response.json();
 
   // Only a tag and a page of the product's releases are shown, and a tag is a short token: a title
-  // used as one would put a sentence in every footer and eat the page's byte budget.
+  // used as one would put a sentence in every footer.
   if (typeof version !== "string" || !version || version.length > 24) {
     throw new Error(`the release carries no tag: ${version}`);
   }
