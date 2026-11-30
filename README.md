@@ -27,9 +27,10 @@ the project has no dependencies, so a fresh clone needs nothing installed first.
 | `/` | The entry: the complete page in the visitor's language — the pick made in the switcher, then `Accept-Language`, then English. Served, never redirected. |
 | `/en/`, `/ru/`, `/es/` | The same page at its own address. These are the canonical ones, and the page names its language address in `<link rel="canonical">`, so the entry is not a duplicate. |
 
-The switcher is the browser's own disclosure: a compact control in the top-right corner showing the current
-language's two-letter code, which opens to list the three languages as plain links. The page carries no
-JavaScript, so a pick is an ordinary link to `/{lang}/?lang={lang}` that lands on that language's page.
+The switcher is the browser's own disclosure: a compact control at the top-right of the hero — the page's
+first block, with no band above it — showing the current language's two-letter code, which opens to list the
+three languages as plain links. The page carries no JavaScript, so a pick is an ordinary link to
+`/{lang}/?lang={lang}` that lands on that language's page.
 
 A pick records the language in one cookie, `lang-choice`, that holds the language code and nothing else.
 Only a pick writes it, never a page view, and it has no expiry of its own: the browser decides how long it

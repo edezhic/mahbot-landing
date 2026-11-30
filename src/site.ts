@@ -36,7 +36,8 @@ const GLOBE = `<svg class="globe" viewBox="0 0 16 16" aria-hidden="true"><circle
 /**
  * One complete page, the only source of both the served and the built HTML. The stylesheet travels
  * inside the document, so a visit is one request; the canonical names the language address, which is
- * what the entry address serves without redirecting to it.
+ * what the entry address serves without redirecting to it. The language picker is drawn in the hero's
+ * top-right corner but comes last in the markup, so the skip link still lands on the call to action.
  */
 export function renderPage(lang: Lang, install: Install): string {
   const c = content[lang];
@@ -70,14 +71,6 @@ ${alternates}
 </head>
 <body>
 <a class="skip-link" href="#main">${c.skip}</a>
-<header class="site-header">
-  <details class="language-picker">
-    <summary><span ${NO_TRANSLATE}>${lang.toUpperCase()}</span><span class="visually-hidden">${c.languagesLabel}</span>${GLOBE}</summary>
-    <nav class="language-menu" aria-label="${c.languagesLabel}">
-      ${LANGS.map((other) => switchLink(other, lang)).join("\n      ")}
-    </nav>
-  </details>
-</header>
 <main id="main">
   <section class="hero">
     <p class="eyebrow">${c.eyebrow}</p>
@@ -85,6 +78,12 @@ ${alternates}
     <p class="tagline">${c.tagline}</p>
     <p class="lede">${c.lede}</p>
     <a class="button" href="#get">${c.cta}</a>
+    <details class="language-picker">
+      <summary><span ${NO_TRANSLATE}>${lang.toUpperCase()}</span><span class="visually-hidden">${c.languagesLabel}</span>${GLOBE}</summary>
+      <nav class="language-menu" aria-label="${c.languagesLabel}">
+        ${LANGS.map((other) => switchLink(other, lang)).join("\n        ")}
+      </nav>
+    </details>
   </section>
   <section class="section" id="what">
     <h2>${c.whatTitle}</h2>

@@ -5,6 +5,8 @@
   --teal: #46e3c0;
   --violet: #9b8cff;
   --rule: rgba(244, 242, 239, 0.14);
+  /* The content column's gutter. */
+  --gutter: max(1.25rem, (100% - 68rem) / 2);
   --panel: #111215;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
@@ -78,24 +80,19 @@ a {
   white-space: nowrap;
 }
 
-.site-header,
 .site-footer,
 .hero,
 .section {
-  padding-inline: max(1.25rem, (100% - 68rem) / 2);
+  padding-inline: var(--gutter);
 }
 
-/* ---------------------------------------------------------------- header */
-
-.site-header {
-  display: flex;
-  justify-content: flex-end;
-  padding-block: 1.25rem;
-}
-
-/* The picker is the browser's own disclosure: it opens and closes without a script. */
-.language-picker {
-  position: relative;
+/* The hero's own corner control: it floats over the hero's top padding, not on a row above the
+   content, and it outranks `.hero > *`. The alignment undoes the hero's centring for the menu. */
+.hero > .language-picker {
+  position: absolute;
+  top: clamp(0.5rem, 2vw, 1.25rem);
+  right: var(--gutter);
+  text-align: start;
 }
 
 .language-picker summary {
@@ -129,10 +126,9 @@ a {
   stroke-width: 1.25;
 }
 
-/* The open list is a layer of its own: z-index 3 clears the page's grain overlay, while its own
-   display stays untouched so a closed picker hides it in every engine. The lifted surface and
-   hairline stay visible over the hero's glow, where --panel and --rule vanish; both are scoped
-   here so the install block and the page's hairlines keep those tokens. */
+/* The open list is a layer of its own: z-index 3 clears the grain overlay, and its display stays
+   untouched so a closed picker hides it. Its surface and hairline are literal colours: --panel and
+   --rule vanish over the hero's glow. */
 .language-menu {
   position: absolute;
   top: calc(100% + 0.25rem);
