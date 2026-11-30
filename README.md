@@ -1,8 +1,9 @@
 # mahbot-landing
 
 MahBot's landing page, in English, Russian and Spanish: the hero, then what it does, how to get it and what
-it is, with the repository in the footer. A stranger opens it and within a minute knows whether the product
-is for them; the install command is the page's only call to action.
+it is, with the repository in the footer — and a page of its own for each of the four capabilities. A
+stranger opens it and within a minute knows whether the product is for them; the install command is the
+page's only call to action.
 
 ## Run it
 
@@ -27,11 +28,14 @@ at runtime.
 | --- | --- |
 | `/` | The entry: the complete page in the visitor's language — the pick made in the switcher, then `Accept-Language`, then English. Served, never redirected. |
 | `/en/`, `/ru/`, `/es/` | The same page at its own address. These are the canonical ones, and the page names its language address in `<link rel="canonical">`, so the entry is not a duplicate. |
+| `/en/automations/` … `/es/media/` | Twelve capability pages: one per capability, at the same Latin slug — `automations`, `software`, `documents`, `media` — in all three languages. Each carries the capability's name, an introduction, five worked examples and, on automations alone, an integrations block, then the landing page's own closing call to action and a link back to the overview. Each names itself as its canonical address, and both the slashed and the unslashed form answer with the page and no redirect. |
 
 The switcher is the browser's own disclosure: a compact control at the top-right of the hero — the page's
 first block, with no band above it — showing the current language's two-letter code, which opens to list the
 three languages as plain links. The page carries no JavaScript, so a pick is an ordinary link to
-`/{lang}/?lang={lang}` that lands on that language's page.
+`/{lang}/?lang={lang}` that lands on that language's page. On a capability page the same link names the page
+as well — `/{lang}/automations/?lang={lang}` — so a pick stays where the visitor was, in the language it
+names.
 
 A pick records the language in one cookie, `lang-choice`, that holds the language code and nothing else.
 Only a pick writes it, never a page view, and it has no expiry of its own: the browser decides how long it
@@ -45,10 +49,11 @@ macOS or Linux client the shell command, and everyone else — phones, tablets, 
 agent — both.
 
 Served by any plain static file server, `dist/` is a complete site: `/` shows the English page, every language
-stays reachable through the switcher, and a pick simply opens that language's page — plain files ignore the
-marker and cannot record a choice. Plain files cannot pick a command either, so `dist/` always carries both,
-and each page's styles and copy travel inside it; only the icons are separate files. Only the binary chooses a
-language at `/`, compresses and validates; that divergence is deliberate.
+stays reachable through the switcher, the twelve capability pages answer at their slashed addresses, and a
+pick simply opens that language's page — plain files ignore the marker and cannot record a choice. Plain
+files cannot pick a command either, so `dist/` always carries both, and each page's styles and copy travel
+inside it; only the icons are separate files. Only the binary chooses a language at `/`, compresses and
+validates; that divergence is deliberate.
 
 ## Icons
 
@@ -77,17 +82,20 @@ spare a repeat visit and short enough that new artwork does not stay invisible f
 
 ## Delivery
 
-The page is one request: the styles travel inside the document, stripped of the comments that document them
-in the source. The icon files are separate and do not count against the page's size budget; the two
+Every page is one request: the styles travel inside the document, stripped of the comments that document
+them in the source. The icon files are separate and do not count against a page's size budget; the two
 declarations themselves cost a few compressed bytes of it. The browser fetches an icon for its own chrome,
 not as part of the page. The GitHub mark in the footer is drawn in the page, so it costs no file and no
 request. The server keeps `/styles.css` answering, so a page left in a browser's cache from before the
 change is not rendered unstyled.
 
 The site compresses its own responses once at startup — Brotli, gzip, or neither — and the proxy leaves that
-alone. Each page response carries a validator, so a repeat visit inside a one-minute window costs no request
-and a later one is confirmed with a `304` instead of the body; what a response varies by is declared, so no
-cache hands one visitor another's page. Page views set no cookie. The icons are served as stored, never
+alone. Each page response carries a validator, so a repeat visit to a language address or a capability page
+inside a one-minute window costs no request and a later one is confirmed with a `304` instead of the body;
+what a response varies by is declared, so no cache hands one visitor another's page. The landing page follows
+the visitor's browser for its install command, so it varies by the user agent as well as the coding; a
+capability page carries no install command and is the same for everyone, so it varies by the encoding alone
+and is cacheable like the language pages. Page views set no cookie. The icons are served as stored, never
 compressed, and carry no validator.
 
 ## Deploy
@@ -101,8 +109,10 @@ The build pins Bun 1.4.5 and runs `bun build --compile --target=bun-linux-x64-ba
 no language runtime; autoloading of `.env` and `bunfig.toml` is disabled, so only the unit's environment
 configures it. Every run starts the artifact on a port proven free and smoke-tests it there, so a check can
 never measure a stale process: the entry answers with the page in the visitor's language, the page is one
-request within its size budget, compression and the validator are what the site promises, and a page view
-writes no cookie while a pick in the switcher writes one, for the session only.
+request within its size budget, compression and the validator are what the site promises, the twelve
+capability pages answer within their own budgets and vary by encoding alone, and a page view writes no cookie
+while a pick in the switcher writes one, for the session only — and a pick on a capability page lands on that
+page in the language it names.
 
 The static-site check, build and smoke always run. Server steps run only when the deployment credentials
 are present: with none, the run ends green and the summary says the deploy was skipped. A partial set fails
@@ -165,12 +175,14 @@ re-attempts issuance instead of starting from a broken state.
 After the switch the workflow checks the public address from the runner: that HTTP redirects permanently to
 HTTPS with the path and query intact, that the entry answers with the page itself and in the visitor's
 language rather than with a redirect, that the page is one request and arrives compressed, validated and
-confirmable, that the icons answer with their own types and the vendored bytes, that HSTS is on both names
-over HTTPS and on neither over plain HTTP, that `www` lands on the encrypted apex, and that the language
-cookie is written only by a pick in the switcher — `Secure`, and absent from every page view. A failed check
-turns the run red and puts back the release that was serving before the run; a first install that never
-served is removed instead. The summary names the release that is serving after a rollback, and says plainly
-when a rollback could not complete and the site may be down.
+confirmable, that each of the twelve capability pages answers in its own language, names its own address as
+the canonical one, carries no script, content image or font, varies by encoding alone and is confirmable,
+that the icons answer with their own types and the vendored bytes, that HSTS is on both names over HTTPS and
+on neither over plain HTTP, that `www` lands on the encrypted apex, and that the language cookie is written
+only by a pick in the switcher — `Secure`, and absent from every page view. A failed check turns the run red
+and puts back the release that was serving before the run; a first install that never served is removed
+instead. The summary names the release that is serving after a rollback, and says plainly when a rollback
+could not complete and the site may be down.
 
 A rollback restores the release, not the proxy: the Caddyfile written by the run that failed stays in place,
 so HSTS and the site's own compression outlive it. That is deliberate — the proxy configuration is not part of
@@ -196,11 +208,13 @@ Claims follow the product README at <https://github.com/edezhic/mahbot> but not 
 overstates a fresh install: voice, spoken replies and local transcription are off by default. The media
 card states what the work produces, not what it needs: it deliberately names no prerequisite for image
 and video work. The install commands and links are repeated verbatim, and the three languages must say the
-same thing. The hero — eyebrow, tagline, lede and button — the install lede, the four capability cards and
-their bodies, and the page and social title are the owner's own wording, supplied in each language: they
-are used verbatim and are never translated, reworded or extended. Copy lives in `src/content.ts`, one
-object per language; styles in `src/styles.css`, inlined into every page; `src/site.ts` renders every page
-from them.
+same thing. The owner's own wording, supplied in each language, is used verbatim and never translated,
+reworded or extended: the hero — eyebrow, tagline, lede and button — the install lede, the four capability
+cards with their bodies and "learn more" links, each capability page's title, introduction, worked examples
+and integrations block, and the page and social titles. The four "learn more" links read alike, so each
+one's accessible name adds the capability it leads to, and the visible words stay inside it. Copy lives in
+`src/content.ts`, one object per language, with a `pages` record for the capability pages; styles in
+`src/styles.css`, inlined into every page; `src/site.ts` renders every page from them.
 
 The Spanish page is general European Spanish: where a word differs between Spain and Latin America, or the
 choice is ambiguous, the European form is used (`ordenador`, `vídeo`), and neutral terms stay as they are.

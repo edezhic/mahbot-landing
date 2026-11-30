@@ -9,6 +9,7 @@ cd "$root"
 fail() { echo "$*"; exit 1; }
 
 source "$root/deploy/http.sh"
+source "$root/deploy/pages.sh"
 
 bun build.ts
 
@@ -19,14 +20,21 @@ done
 expect_png 'the tab icon' dist/favicon-32.png 32x32 6
 expect_png 'the Apple touch icon' dist/apple-touch-icon.png 180x180 2
 
-# Every page declares both icons at root-absolute addresses, so the entry and the language pages resolve them.
+# Every page declares both icons at root-absolute addresses, so the entry, the language pages and the
+# twelve capability pages all resolve them.
 for page in dist/index.html dist/en/index.html dist/ru/index.html dist/es/index.html; do
+  [ -f "$page" ] || fail "$page is missing"
+  expect_icons_declared "$page" "$(<"$page")"
+done
+for address in "${pages[@]}"; do
+  page="dist/$address/index.html"
   [ -f "$page" ] || fail "$page is missing"
   expect_icons_declared "$page" "$(<"$page")"
 done
 
 # Serve dist/ as plain files with Bun — the only runtime the project requires — and fetch what the pages
-# declare, so a missing copy cannot pass unnoticed.
+# declare, so a missing copy cannot pass unnoticed. Plain files serve a directory by its slashed
+# address; the unslashed form is the server's, and smoke.sh checks it.
 log=$(mktemp)
 bun -e 'const s = Bun.serve({ port: 0, hostname: "127.0.0.1", routes: { "/*": { dir: "dist" } } }); console.log(s.port);' \
   >"$log" 2>&1 &
@@ -41,10 +49,13 @@ for _ in $(seq 1 40); do
 done
 [ -n "$port" ] || { cat "$log" >&2; fail "the plain-file server did not start"; }
 
-for path in / /en/ /ru/ /es/ /favicon.ico /favicon-32.png /apple-touch-icon.png; do
+paths=(/ /en/ /ru/ /es/ /favicon.ico /favicon-32.png /apple-touch-icon.png)
+for address in "${pages[@]}"; do paths+=("/$address/"); done
+
+for path in "${paths[@]}"; do
   code=$(curl --silent --show-error --max-time 10 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port$path") ||
     fail "$path did not answer from plain files"
   [ "$code" = 200 ] || fail "$path answered $code from plain files, not 200"
 done
 
-echo "dist/: the entry and /en/, /ru/, /es/ are complete pages, and the icons they declare answer from plain files"
+echo "dist/: the entry, /en/, /ru/, /es/ and the twelve capability pages are complete pages, and the icons they declare answer from plain files"

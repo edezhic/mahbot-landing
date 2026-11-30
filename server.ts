@@ -3,8 +3,8 @@ import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import faviconIco from "./assets/mb-icon.ico" with { type: "file" };
 import tabIcon from "./assets/favicon-32.png" with { type: "file" };
 import appleTouchIcon from "./assets/apple-touch-icon.png" with { type: "file" };
-import { LANGS, type Lang } from "./src/content";
-import { renderPage, STYLES, type Install } from "./src/site";
+import { LANGS, PAGES, type Lang, type Page } from "./src/content";
+import { renderCapability, renderPage, STYLES, type Install } from "./src/site";
 
 const DEFAULT_PORT = 8794;
 const configuredPort = Number(process.env.PORT?.trim() || Number.NaN);
@@ -31,6 +31,7 @@ function installFor(userAgent: string | null): Install {
 }
 
 const isLang = (value: string): value is Lang => (LANGS as readonly string[]).includes(value);
+const isPage = (value: string): value is Page => (PAGES as readonly string[]).includes(value);
 
 /**
  * The pick made in the language switcher. The name is new on purpose: the year-long `lang` cookie
@@ -88,14 +89,12 @@ const digest = (body: Uint8Array) =>
 
 /**
  * One page in its three encodings: the bytes and the validator that names them. The validator carries
- * the language, the install variant and the encoding, so no cache can pair one body with another's
- * description.
+ * the page's identity and the encoding, so no cache can pair one body with another's description.
  */
-function variants(lang: Lang, install: Install): Record<Encoding, Variant> {
-  const html = renderPage(lang, install);
+function variants(html: string, tag: string): Record<Encoding, Variant> {
   const variant = (encoding: Encoding, body: Uint8Array): Variant => ({
     body,
-    etag: `"${lang}-${install}-${encoding}-${digest(body)}"`,
+    etag: `"${tag}-${encoding}-${digest(body)}"`,
   });
   return {
     br: variant("br", brotliCompressSync(html, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } })),
@@ -111,10 +110,18 @@ function variants(lang: Lang, install: Install): Record<Encoding, Variant> {
 const pages = new Map<Lang, Record<Install, Record<Encoding, Variant>>>();
 for (const lang of LANGS) {
   pages.set(lang, {
-    unix: variants(lang, "unix"),
-    windows: variants(lang, "windows"),
-    both: variants(lang, "both"),
+    unix: variants(renderPage(lang, "unix"), `${lang}-unix`),
+    windows: variants(renderPage(lang, "windows"), `${lang}-windows`),
+    both: variants(renderPage(lang, "both"), `${lang}-both`),
   });
+}
+
+/** The capability pages: one per language and capability, the same for every visitor. */
+const capabilities = new Map<string, Record<Encoding, Variant>>();
+for (const lang of LANGS) {
+  for (const page of PAGES) {
+    capabilities.set(`${lang}/${page}`, variants(renderCapability(lang, page), `${lang}-${page}`));
+  }
 }
 
 /**
@@ -157,6 +164,8 @@ function unchanged(request: Request, etag: string): boolean {
 const PAGE_CACHE = "private, max-age=60, must-revalidate";
 /** The install command follows the client, so a cache must never reuse one variant for another. */
 const PAGE_VARY = "Accept-Encoding, User-Agent";
+/** A capability page is the same for every visitor: only the coding it travels in varies. */
+const CAPABILITY_VARY = "Accept-Encoding";
 
 /** The entry address is chosen per visitor, so it is confirmed on every visit instead of being reused. */
 const ENTRY_CACHE = "private, no-cache";
@@ -168,15 +177,21 @@ const ENTRY_VARY = "Accept-Encoding, User-Agent, Accept-Language, Cookie";
  * so the two addresses cannot drift apart. Only what describes the choice differs. Nothing is written
  * here: only a pick in the switcher sets the cookie.
  */
-function page(lang: Lang, install: Install, entry: boolean, request: Request): Response {
+function send(
+  variant: Record<Encoding, Variant>,
+  lang: Lang,
+  cache: string,
+  vary: string,
+  request: Request,
+): Response {
   const encoding = negotiate(request.headers.get("accept-encoding"));
-  const { body, etag } = pages.get(lang)![install][encoding];
+  const { body, etag } = variant[encoding];
   const headers: Record<string, string> = {
     "Content-Type": "text/html; charset=utf-8",
     "Content-Language": lang,
     ETag: etag,
-    "Cache-Control": entry ? ENTRY_CACHE : PAGE_CACHE,
-    Vary: entry ? ENTRY_VARY : PAGE_VARY,
+    "Cache-Control": cache,
+    Vary: vary,
     "X-Content-Type-Options": "nosniff",
   };
   if (encoding !== "identity") headers["Content-Encoding"] = encoding;
@@ -187,14 +202,15 @@ function page(lang: Lang, install: Install, entry: boolean, request: Request): R
 }
 
 /**
- * The one response that writes the cookie: a pick in the switcher. It lands on the chosen language's
- * page, and the cookie has no expiry of its own — no Max-Age, no Expires.
+ * The one response that writes the cookie: a pick in the switcher. It lands on the page the pick was
+ * made on, in the language the pick names, and the cookie has no expiry of its own — no Max-Age, no
+ * Expires.
  */
-function pick(lang: Lang): Response {
+function pick(lang: Lang, page?: Page): Response {
   return new Response(null, {
     status: 302,
     headers: {
-      Location: `/${lang}/`,
+      Location: page ? `/${lang}/${page}/` : `/${lang}/`,
       "Set-Cookie": `${CHOICE_COOKIE}=${lang}; Path=/; Secure; HttpOnly; SameSite=Lax`,
       // A cached reply would skip the cookie on a repeat pick.
       "Cache-Control": "no-store",
@@ -225,17 +241,38 @@ const server = Bun.serve({
 
     const url = new URL(request.url);
     const { pathname } = url;
-    const segment = pathname.slice(1).replace(/\/$/, "");
-    const picked = url.searchParams.get("lang");
     const install = installFor(request.headers.get("user-agent"));
 
-    // A pick in the switcher is the only thing that writes the cookie, and its link is the page's own
-    // address marked with the language it names: /{lang}/?lang={lang}. Nothing else records anything.
-    if (request.method === "GET" && picked === segment && isLang(picked)) return pick(picked);
-
     // The entry serves the page itself, in the language the visitor would otherwise be sent to.
-    if (pathname === "/") return page(entryLang(request), install, true, request);
-    if (isLang(segment)) return page(segment, install, false, request);
+    if (pathname === "/") {
+      const lang = entryLang(request);
+      return send(pages.get(lang)![install], lang, ENTRY_CACHE, ENTRY_VARY, request);
+    }
+
+    // Every other address is a language, optionally with a capability page under it. One trailing
+    // slash is allowed and nothing else, so both forms of a page answer the same and every other
+    // shape of address is one the site does not have.
+    const segments = pathname.split("/").slice(1);
+    if (segments[segments.length - 1] === "") segments.pop();
+    const lang = segments.length <= 2 && isLang(segments[0] ?? "") ? segments[0] : null;
+    const page = segments.length === 2 && isPage(segments[1]) ? segments[1] : null;
+    const found = !lang
+      ? undefined
+      : page
+        ? capabilities.get(`${lang}/${page}`)
+        : segments.length === 1
+          ? pages.get(lang)![install]
+          : undefined;
+
+    // A pick in the switcher is the only thing that writes the cookie, and its link is the page's own
+    // address marked with the language it names: /{lang}/?lang={lang}, or /{lang}/{page}/?lang={lang}.
+    // Nothing else records anything, and a marker naming another language moves nobody.
+    if (request.method === "GET" && lang && found && url.searchParams.get("lang") === lang) {
+      return pick(lang, page ?? undefined);
+    }
+    if (lang && found) {
+      return send(found, lang, PAGE_CACHE, page ? CAPABILITY_VARY : PAGE_VARY, request);
+    }
 
     // The stylesheet the page no longer asks for, kept so an old cached page is not left unstyled.
     if (pathname === "/styles.css") {

@@ -10,6 +10,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 source "$(dirname "${BASH_SOURCE[0]}")/http.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/pages.sh"
 
 fail() { echo "::error::$*"; exit 1; }
 fields() { request -o /dev/null -w '%{http_code} %{redirect_url}' "$@"; }
@@ -47,12 +48,25 @@ expect_page() { # <lang>
   body=$(request --fail "${https[@]}" "$base/$lang/") || fail "$base/$lang/ did not answer with a valid certificate"
   case $body in *"<html lang=\"$lang\""*) ;; *) fail "$base/$lang/ did not carry lang=$lang" ;; esac
   case $body in *MahBot*) ;; *) fail "$base/$lang/ did not name MahBot" ;; esac
+  expect_self_contained "$base/$lang/" "$body" "/$lang/"
   expect_icons_declared "$base/$lang/" "$body"
 }
 
 for lang in en ru es; do
   expect_page "$lang"
 done
+
+# The twelve capability pages answer the same way over HTTPS: their own language, their own canonical
+# address, one request, compressed, varied by encoding alone and confirmable.
+for address in "${pages[@]}"; do
+  expect_capability_page "$base" "$address" "${https[@]}"
+done
+
+# A pick on a capability page stays on that page and records the choice.
+capability_pick=$(request -o /dev/null -w '%{http_code} %{redirect_url} %header{cache-control}' "${https[@]}" \
+  "$base/ru/automations/?lang=ru") || fail "a pick on a capability page did not answer"
+[ "$capability_pick" = "302 $base/ru/automations/ no-store" ] ||
+  fail "a pick on a capability page answered '$capability_pick'"
 
 css=$(request -o /dev/null -w '%{http_code} %{content_type}' "${https[@]}" "$base/styles.css") ||
   fail "$base/styles.css did not answer"
@@ -139,4 +153,4 @@ expect_header 'plain HTTP' strict-transport-security '' "${http[@]}" "http://$SI
 expect_header 'plain HTTP on www' strict-transport-security '' \
   "${www_http[@]}" "http://www.$SITE_DOMAIN/en/?probe=1"
 
-echo "verify: http://$SITE_DOMAIN redirects permanently to https://$SITE_DOMAIN, which serves the page itself at the entry and at /en/, /ru/, /es/ in one request over a valid certificate, compresses and confirms it, serves the vendored icons with their own types and a day's cache, sets HSTS, and records a language only on a pick"
+echo "verify: http://$SITE_DOMAIN redirects permanently to https://$SITE_DOMAIN, which serves the page itself at the entry and at /en/, /ru/, /es/ and the twelve capability pages in one request over a valid certificate, compresses and confirms it, varies a capability page by encoding alone, serves the vendored icons with their own types and a day's cache, sets HSTS, and records a language only on a pick"

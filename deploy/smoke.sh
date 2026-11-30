@@ -23,6 +23,7 @@ trap cleanup EXIT
 fail() { echo "$*"; exit 1; }
 
 source "$(dirname "${BASH_SOURCE[0]}")/http.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/pages.sh"
 
 # A .env in the working directory must not override the environment: the artifact is compiled with
 # --no-compile-autoload-dotenv, and its startup line names the host and port it actually bound.
@@ -187,6 +188,7 @@ for lang in en ru es; do
   body=$(request --fail "$base/$lang/") || fail "/$lang/ did not answer"
   case $body in *"<html lang=\"$lang\""*) ;; *) fail "/$lang/ did not carry lang=$lang" ;; esac
   case $body in *MahBot*) ;; *) fail "/$lang/ did not name MahBot" ;; esac
+  expect_self_contained "/$lang/" "$body" "/$lang/"
   expect_icons_declared "/$lang/" "$body"
 done
 
@@ -240,9 +242,50 @@ expect_icon_file '/apple-touch-icon.png' "$base/apple-touch-icon.png" "$work/app
   "$root/assets/apple-touch-icon.png"
 expect_png 'the Apple touch icon' "$work/apple-touch-icon.png" 180x180 2
 
-missing=$(request -o /dev/null -w '%{http_code}' "$base/no-such-page") ||
-  fail "a missing path did not answer"
-[ "$missing" = "404" ] || fail "a missing path answered $missing"
+# Every capability page answers, carries its language and its own canonical address, stays inside its
+# budget, and makes none of the landing page's dependence on the visitor.
+for address in "${pages[@]}"; do
+  expect_capability_page "$base" "$address"
+done
+
+# A capability page is compressed like any other, and a pick there stays on that page: the marker
+# names the picked language and the address names the page, so the redirect lands on the same page.
+expect_header 'a capability page with gzip' content-encoding gzip -H 'Accept-Encoding: gzip' \
+  "$base/en/automations/"
+expect_header 'a capability page without Accept-Encoding' content-encoding '' "$base/en/automations/"
+
+picked=$(request --fail -o /dev/null -w '%{http_code} %{redirect_url} %header{cache-control}' \
+  "$base/en/automations/?lang=en") || fail "a pick on a capability page did not answer"
+[ "$picked" = "302 $base/en/automations/ no-store" ] || fail "a pick on a capability page answered '$picked'"
+
+cookie=$(set_cookie_of "$base/es/media/?lang=es") || fail "a pick on a capability page did not answer"
+[ "${cookie#*: }" = "lang-choice=es; Path=/; Secure; HttpOnly; SameSite=Lax" ] ||
+  fail "a pick on a capability page wrote '$cookie', not the session cookie"
+
+landed=$(request --fail --location "$base/es/software/?lang=es") || fail "a pick did not land on a page"
+case $landed in
+  *'<html lang="es"'*) ;;
+  *) fail "a pick on the software page did not land on its Spanish version" ;;
+esac
+case $landed in
+  *'<link rel="canonical" href="/es/software/">'*) ;;
+  *) fail "a pick on the software page landed on another page" ;;
+esac
+
+# A marker naming another language moves nobody, and a page view on a capability page sets no cookie.
+body=$(request --fail -H 'Cookie: lang-choice=es' "$base/en/media/?lang=es") ||
+  fail "/en/media/ with a mismatched marker did not answer"
+case $body in *'<html lang="en"'*) ;; *) fail "a mismatched marker left /en/media/" ;; esac
+cookies=$(set_cookie_of "$base/en/media/?lang=es") || fail "a mismatched marker did not answer"
+[ -z "$cookies" ] || fail "a mismatched marker on a capability page wrote a cookie"
+cookies=$(set_cookie_of "$base/ru/documents/") || fail "/ru/documents/ did not answer"
+[ -z "$cookies" ] || fail "/ru/documents/ set a cookie on a plain visit"
+
+# An unknown address is still a 404: no capability page catches what the site does not have.
+for path in /en/unknown/ /xx/automations/ /en/automations/extra /no-such-page; do
+  missing=$(request -o /dev/null -w '%{http_code}' "$base$path") || fail "$path did not answer"
+  [ "$missing" = "404" ] || fail "$path answered $missing, not 404"
+done
 
 # A page is retrieved, never submitted: every other method is refused, even a conditional one.
 posted=$(request -o /dev/null -w '%{http_code} %header{allow}' -X POST "$base/") ||
@@ -252,4 +295,4 @@ posted=$(request -o /dev/null -w '%{http_code}' -X POST -H 'If-None-Match: *' "$
   fail "a conditional POST did not answer"
 [ "$posted" != "304" ] || fail "a conditional POST was answered 304"
 
-echo "the compiled artifact ignored a .env in its working directory, served the page itself at / and /en/, /ru/, /es/ in one request, chose the language by precedence and the install command by user agent, negotiated compression within budget, validated and confirmed the exact variant, served the vendored icons with their own types and a day's cache, refused every method but GET and HEAD, and wrote the language cookie only on a pick"
+echo "the compiled artifact ignored a .env in its working directory, served the page itself at / and /en/, /ru/, /es/ in one request, chose the language by precedence and the install command by user agent, negotiated compression within budget, validated and confirmed the exact variant, served the twelve capability pages within their budgets and varied by encoding alone, kept a pick on the page it was made on, served the vendored icons with their own types and a day's cache, refused every method but GET and HEAD, and wrote the language cookie only on a pick"

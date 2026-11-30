@@ -91,16 +91,22 @@ expect_png() { # <label> <file> <size> <colour type>
   [ "$actual" = "$color" ] || fail "$label has PNG colour type $actual, not $color"
 }
 
-# The page itself is one request: the styles travel inside it, and the canonical names its language
-# address. The icons are separate files the browser fetches for its own chrome.
-expect_self_contained() { # <label> <body> [<lang>, default en]
-  local label=$1 body=$2 lang=${3:-en}
+# The page itself is one request: the styles travel inside it, and the canonical names its own
+# address. The icons are separate files the browser fetches for its own chrome, and a content image,
+# a font or a script would each be another request, so none is allowed.
+expect_self_contained() { # <label> <body> [<canonical path>, default /en/]
+  local label=$1 body=$2 path=${3:-/en/}
+  # A script, a content image, a font or an embed would each be another request.
+  local external='<(script|img|iframe|video|audio|picture|source|embed|object)\b|srcset|@font-face|@import|rel="preload"|fonts\.(googleapis|gstatic)'
   case $body in *'<style>'*) ;; *) fail "$label does not inline its styles" ;; esac
   case $body in
-    *"<link rel=\"canonical\" href=\"/$lang/\">"*) ;;
-    *) fail "$label does not name /$lang/ as a root-relative canonical" ;;
+    *"<link rel=\"canonical\" href=\"$path\">"*) ;;
+    *) fail "$label does not name $path as a root-relative canonical" ;;
   esac
   case $body in *'<link rel="stylesheet"'*) fail "$label still requests a stylesheet" ;; esac
+  if grep -qiE "$external" <<<"$body"; then
+    fail "$label carries a script, an image, a font or an embed"
+  fi
 }
 
 # One declared tab icon and one Apple touch icon, both root-absolute. The multi-size ICO answers at the
@@ -117,4 +123,28 @@ expect_icons_declared() { # <label> <body>
   case $2 in
     *'<link rel="icon" href="/favicon.ico"'*) fail "$1 declares the heavy ICO as its tab icon" ;;
   esac
+}
+
+# A capability page makes the same promises as a landing page and one of its own: it does not depend on
+# the visitor, so it varies by encoding alone and is cacheable like the language pages. Both forms of
+# the address answer the page itself, it stays inside its budget, and its validator is confirmable.
+expect_capability_page() { # <base> <language/slug> [curl args...]
+  local base=$1 address=$2 lang=${2%%/*} budget=5120 body location size etag
+  shift 2
+  if [ "$lang" = en ]; then budget=4096; fi
+  body=$(request --fail "$@" "$base/$address/") || fail "/$address/ did not answer"
+  case $body in *"<html lang=\"$lang\""*) ;; *) fail "/$address/ did not carry lang=$lang" ;; esac
+  expect_self_contained "/$address/" "$body" "/$address/"
+  expect_icons_declared "/$address/" "$body"
+  location=$(header_of location "$@" "$base/$address") || fail "/$address did not answer"
+  [ -z "$location" ] || fail "/$address redirected to '$location'; both forms must answer the page"
+  size=$(request --fail -o /dev/null -w '%{size_download}' "$@" -H 'Accept-Encoding: br' "$base/$address/") ||
+    fail "/$address/ did not answer"
+  [ "$size" -lt "$budget" ] || fail "/$address/ is $size bytes compressed, over the $budget-byte budget"
+  expect_header "/$address/" content-encoding br "$@" -H 'Accept-Encoding: br' "$base/$address/"
+  expect_header "/$address/" vary 'Accept-Encoding' "$@" "$base/$address/"
+  expect_header "/$address/" cache-control 'private, max-age=60, must-revalidate' "$@" "$base/$address/"
+  etag=$(header_of etag "$@" -H 'Accept-Encoding: br' "$base/$address/") || fail "/$address/ did not answer"
+  [ -n "$etag" ] || fail "/$address/ sent no ETag"
+  expect_confirmation "/$address/" "$etag" "$@" -H 'Accept-Encoding: br' "$base/$address/"
 }

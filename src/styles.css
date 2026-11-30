@@ -248,6 +248,17 @@ a {
   color: var(--bg);
 }
 
+/* A capability page's header is the hero without its scale: the name, then the introduction. The top
+   padding clears the language control, which floats in the same corner. */
+.page {
+  padding-block: clamp(2.75rem, 6vw, 3.5rem) clamp(1.5rem, 4vw, 2.5rem);
+}
+
+.page h1 {
+  font-size: clamp(1.75rem, 7vw, 3rem);
+  letter-spacing: -0.03em;
+}
+
 /* -------------------------------------------------------------- sections */
 
 .section {
@@ -289,15 +300,26 @@ a {
   padding-top: 1rem;
 }
 
+/* The examples on a capability page are headings one level below the page's own: the same weight as a
+   card's title, and none of the small caps a section label wears. */
+.card h2,
 .card h3 {
   margin: 0 0 0.5rem;
+  color: var(--ink);
   font-size: 1.05rem;
   font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .card p {
   margin: 0;
   color: var(--muted);
+}
+
+/* The card's link sits under its body, not against it. */
+.card .links {
+  margin-top: 0.75rem;
 }
 
 /* --------------------------------------------------------------- install */
