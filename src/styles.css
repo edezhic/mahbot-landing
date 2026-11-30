@@ -129,8 +129,10 @@ a {
   stroke-width: 1.25;
 }
 
-/* Only the open list leaves the page's grain overlay (z-index 2) behind. Its own display stays
-   untouched, so a closed picker hides it in every engine. */
+/* The open list is a layer of its own: z-index 3 clears the page's grain overlay, while its own
+   display stays untouched so a closed picker hides it in every engine. The lifted surface and
+   hairline stay visible over the hero's glow, where --panel and --rule vanish; both are scoped
+   here so the install block and the page's hairlines keep those tokens. */
 .language-menu {
   position: absolute;
   top: calc(100% + 0.25rem);
@@ -138,9 +140,10 @@ a {
   z-index: 3;
   min-width: 100%;
   padding-block: 0.35rem;
-  border: 1px solid var(--rule);
+  /* As light as the muted entries allow (AA); the edge clears 3:1 over the glow. */
+  border: 1px solid #8a80a3;
   border-radius: 0.5rem;
-  background: var(--panel);
+  background: #2d2e35;
 }
 
 .language-menu a {
@@ -160,6 +163,12 @@ a {
 /* The current language is not told apart by colour alone. */
 .language-menu a[aria-current="page"] {
   font-weight: 500;
+}
+
+/* The global ring sits 3px outside the box, which would cross the panel's edges and rounded
+   corners. An inset outline keeps it on the panel, and still survives forced-colors. */
+.language-menu a:focus-visible {
+  outline-offset: -2px;
 }
 
 /* ------------------------------------------------------------------ hero */

@@ -22,11 +22,14 @@ const card = ({ title, body }: Block) =>
 const command = (label: string, line: string, primary: boolean) =>
   `<div class="command${primary ? " primary" : ""}"><p class="command-label">${label}</p><div class="command-scroll"><pre tabindex="0"><code>${line}</code></pre></div></div>`;
 
+/** A language code and a language's own name are identifiers, not words: the attribute is the standard opt-out, the class is the one Chrome's built-in translator reads. */
+const NO_TRANSLATE = 'translate="no" class="notranslate"';
+
 /** A pick, not a visit: the marker is what tells the server to record the choice; plain files ignore it. */
 const switchLink = (lang: Lang, current: Lang) => {
   const { languageName } = content[lang];
   const currentAttr = lang === current ? ' aria-current="page"' : "";
-  return `<a href="/${lang}/?lang=${lang}" hreflang="${lang}" lang="${lang}"${currentAttr}>${languageName}</a>`;
+  return `<a href="/${lang}/?lang=${lang}" hreflang="${lang}" lang="${lang}" ${NO_TRANSLATE}${currentAttr}>${languageName}</a>`;
 };
 
 /** Drawn in the page: the mark costs no image file and no request. */
@@ -66,7 +69,7 @@ ${alternates}
 <a class="skip-link" href="#main">${c.skip}</a>
 <header class="site-header">
   <details class="language-picker">
-    <summary><span>${lang.toUpperCase()}</span><span class="visually-hidden">${c.languagesLabel}</span>${GLOBE}</summary>
+    <summary><span ${NO_TRANSLATE}>${lang.toUpperCase()}</span><span class="visually-hidden">${c.languagesLabel}</span>${GLOBE}</summary>
     <nav class="language-menu" aria-label="${c.languagesLabel}">
       ${LANGS.map((other) => switchLink(other, lang)).join("\n      ")}
     </nav>
