@@ -1,5 +1,8 @@
 import { createHash } from "node:crypto";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
+import faviconIco from "./assets/mb-icon.ico" with { type: "file" };
+import tabIcon from "./assets/favicon-32.png" with { type: "file" };
+import appleTouchIcon from "./assets/apple-touch-icon.png" with { type: "file" };
 import { LANGS, type Lang } from "./src/content";
 import { renderPage, type Install } from "./src/site";
 import styles from "./src/styles.css" with { type: "text" };
@@ -114,6 +117,17 @@ for (const lang of LANGS) {
     both: variants(lang, "both"),
   });
 }
+
+/**
+ * The icons are embedded in the binary: the droplet receives nothing but the binary, so reading them
+ * from disk would 404 there. They are separate files, not part of the page, and only a release changes them.
+ */
+const ICON_CACHE = "public, max-age=86400";
+const icons: Record<string, { body: Uint8Array; type: string }> = {
+  "/favicon.ico": { body: await Bun.file(faviconIco).bytes(), type: "image/vnd.microsoft.icon" },
+  "/favicon-32.png": { body: await Bun.file(tabIcon).bytes(), type: "image/png" },
+  "/apple-touch-icon.png": { body: await Bun.file(appleTouchIcon).bytes(), type: "image/png" },
+};
 
 /** Brotli, then gzip, then no encoding at all: the cheapest coding the client says it accepts. */
 function negotiate(header: string | null): Encoding {
@@ -230,6 +244,18 @@ const server = Bun.serve({
         headers: {
           "Content-Type": "text/css; charset=utf-8",
           "Cache-Control": "no-cache",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    }
+
+    // The icons are separate files the browser fetches for its own chrome, never part of the page.
+    const icon = icons[pathname];
+    if (icon) {
+      return new Response(icon.body, {
+        headers: {
+          "Content-Type": icon.type,
+          "Cache-Control": ICON_CACHE,
           "X-Content-Type-Options": "nosniff",
         },
       });

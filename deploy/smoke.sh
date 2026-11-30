@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Starts the compiled artifact on a port the operating system picks and checks the entry, the pages,
-# compression, validators and the one response that writes a cookie.
+# the icons, compression, validators and the one response that writes a cookie.
 # Usage: smoke.sh <binary>
 set -euo pipefail
 
 binary=$(cd "$(dirname "${1:?usage: smoke.sh <binary>}")" && pwd)/$(basename "$1")
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 work=$(mktemp -d)
 pid=""
 
@@ -84,8 +85,11 @@ expect_entry_lang ru -H 'Cookie: lang-choice=ru' -H 'Accept-Language: es'
 expect_entry_lang es -H 'Cookie: lang=ru' -H 'Accept-Language: es'
 expect_entry_lang en -H 'Accept-Language:'
 
-# One request: the styles travel inside the page, and the canonical names its language address.
+# The page itself is one request: the styles travel inside it, and the canonical names its language address.
 expect_self_contained 'the entry page' "$body"
+
+# The icons are declared once per page and are separate files, so the page's own request is unchanged.
+expect_icons_declared 'the entry page' "$body"
 
 # Compression is negotiated, and a refused coding is never chosen.
 expect_header 'a br request' content-encoding br -H 'Accept-Encoding: br' "$base/en/"
@@ -183,6 +187,7 @@ for lang in en ru es; do
   body=$(request --fail "$base/$lang/") || fail "/$lang/ did not answer"
   case $body in *"<html lang=\"$lang\""*) ;; *) fail "/$lang/ did not carry lang=$lang" ;; esac
   case $body in *MahBot*) ;; *) fail "/$lang/ did not name MahBot" ;; esac
+  expect_icons_declared "/$lang/" "$body"
 done
 
 # The install block follows the user agent: one command for a desktop, both when the system is not
@@ -221,6 +226,20 @@ css=$(request -o /dev/null -w '%{http_code} %{content_type}' "$base/styles.css")
   fail "/styles.css did not answer"
 case $css in "200 text/css"*) ;; *) fail "/styles.css answered $css" ;; esac
 
+# The icons are separate files: the tab PNG and the Apple touch icon answer with their own types and a
+# day's cache, the multi-size ICO stays at the browser's default address, and the bytes are the vendored
+# artwork rather than a re-encoding.
+expect_icon '/favicon.ico' "$base/favicon.ico" image/vnd.microsoft.icon
+expect_icon '/favicon-32.png' "$base/favicon-32.png" image/png
+expect_icon '/apple-touch-icon.png' "$base/apple-touch-icon.png" image/png
+
+expect_icon_file '/favicon.ico' "$base/favicon.ico" "$work/favicon.ico" "$root/assets/mb-icon.ico"
+expect_icon_file '/favicon-32.png' "$base/favicon-32.png" "$work/favicon-32.png" "$root/assets/favicon-32.png"
+expect_png 'the tab icon' "$work/favicon-32.png" 32x32 6
+expect_icon_file '/apple-touch-icon.png' "$base/apple-touch-icon.png" "$work/apple-touch-icon.png" \
+  "$root/assets/apple-touch-icon.png"
+expect_png 'the Apple touch icon' "$work/apple-touch-icon.png" 180x180 2
+
 missing=$(request -o /dev/null -w '%{http_code}' "$base/no-such-page") ||
   fail "a missing path did not answer"
 [ "$missing" = "404" ] || fail "a missing path answered $missing"
@@ -233,4 +252,4 @@ posted=$(request -o /dev/null -w '%{http_code}' -X POST -H 'If-None-Match: *' "$
   fail "a conditional POST did not answer"
 [ "$posted" != "304" ] || fail "a conditional POST was answered 304"
 
-echo "the compiled artifact ignored a .env in its working directory, served the page itself at / and /en/, /ru/, /es/ in one request, chose the language by precedence and the install command by user agent, negotiated compression within budget, validated and confirmed the exact variant, refused every method but GET and HEAD, and wrote the language cookie only on a pick"
+echo "the compiled artifact ignored a .env in its working directory, served the page itself at / and /en/, /ru/, /es/ in one request, chose the language by precedence and the install command by user agent, negotiated compression within budget, validated and confirmed the exact variant, served the vendored icons with their own types and a day's cache, refused every method but GET and HEAD, and wrote the language cookie only on a pick"

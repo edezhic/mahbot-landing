@@ -17,8 +17,9 @@ the project has no dependencies, so a fresh clone needs nothing installed first.
 - `bun run build` writes the static site to `dist/`; `dist/` is not committed.
 - `bun start` is the one command to hand to anything that starts the site.
 
-`server.ts` is both the local server and the deployment entry: the pages are compiled into it, so
-`bun build --compile server.ts` produces a single self-contained binary that reads no files at runtime.
+`server.ts` is both the local server and the deployment entry: the pages and icons are compiled into it,
+so `bun build --compile server.ts` produces a single self-contained binary that needs no files beside it
+at runtime.
 
 ## Pages
 
@@ -46,18 +47,46 @@ agent — both.
 Served by any plain static file server, `dist/` is a complete site: `/` shows the English page, every language
 stays reachable through the switcher, and a pick simply opens that language's page — plain files ignore the
 marker and cannot record a choice. Plain files cannot pick a command either, so `dist/` always carries both,
-and each page is self-contained. Only the binary chooses a language at `/`, compresses and validates; that
-divergence is deliberate.
+and each page's styles and copy travel inside it; only the icons are separate files. Only the binary chooses a
+language at `/`, compresses and validates; that divergence is deliberate.
+
+## Icons
+
+The tab icon, the browser's default `/favicon.ico` and the Apple touch icon come from the product's own
+artwork in <https://github.com/edezhic/mahbot> under `assets/`, covered by that project's MIT OR
+Apache-2.0 licence. Nothing is redrawn: `assets/mb-icon.ico`, `assets/mb-icon-256.png` and
+`assets/mb-icon-1024.png` are the product's files, copied verbatim. The two served reductions are
+committed because the deploy runner has no image tools:
+
+```sh
+magick assets/mb-icon-256.png -filter lanczos -resize 32x32 -strip -depth 8 \
+  -define png:color-type=6 assets/favicon-32.png
+magick assets/mb-icon-1024.png -filter lanczos -resize 180x180 -background '#05060a' \
+  -alpha remove -alpha off -strip -depth 8 assets/apple-touch-icon.png
+```
+
+The page declares the 32×32 PNG as its tab icon and `/apple-touch-icon.png`; `/favicon.ico` stays at the
+browser's default address for clients that ask for it directly. The 32×32 reduction is the tab icon because
+the 256px artwork turns soft at tab size, while 32px is exact on a 2× display and reduces cleanly on a 1×
+one. The tab icon keeps the artwork's transparent corners; the Apple touch icon is flattened onto the page
+background because iOS paints transparency black. `server.ts` embeds the three served files in the binary,
+so the droplet needs nothing but the binary; `bun run build` copies them to the root of `dist/`. Each
+answers with its own content type — `image/png` for the two PNGs, `image/vnd.microsoft.icon` for the ICO —
+and `Cache-Control: public, max-age=86400`: the addresses carry no version, so a day is long enough to
+spare a repeat visit and short enough that new artwork does not stay invisible for long.
 
 ## Delivery
 
-The page is one request: the styles travel inside the document. The server keeps `/styles.css` answering, so a
-page left in a browser's cache from before the change is not rendered unstyled.
+The page is one request: the styles travel inside the document. The icon files are separate and do not
+count against the page's size budget; the two declarations themselves cost a few compressed bytes of it.
+The browser fetches an icon for its own chrome, not as part of the page. The server keeps `/styles.css`
+answering, so a page left in a browser's cache from before the change is not rendered unstyled.
 
 The site compresses its own responses once at startup — Brotli, gzip, or neither — and the proxy leaves that
-alone. Each response carries a validator, so a repeat visit inside a one-minute window costs no request and a
-later one is confirmed with a `304` instead of the body; what a response varies by is declared, so no cache
-hands one visitor another's page. Page views set no cookie.
+alone. Each page response carries a validator, so a repeat visit inside a one-minute window costs no request
+and a later one is confirmed with a `304` instead of the body; what a response varies by is declared, so no
+cache hands one visitor another's page. Page views set no cookie. The icons are served as stored, never
+compressed, and carry no validator.
 
 ## Deploy
 
@@ -73,10 +102,10 @@ never measure a stale process: the entry answers with the page in the visitor's 
 request within its size budget, compression and the validator are what the site promises, and a page view
 writes no cookie while a pick in the switcher writes one, for the session only.
 
-Build and smoke always run. Server steps run only when the deployment credentials are present: with none, the
-run ends green and the summary says the deploy was skipped. A partial set fails the run and names the missing
-secret. `SITE_DOMAIN` is required whenever the credentials are present; with the credentials absent it is
-ignored.
+The static-site check, build and smoke always run. Server steps run only when the deployment credentials
+are present: with none, the run ends green and the summary says the deploy was skipped. A partial set fails
+the run and names the missing secret. `SITE_DOMAIN` is required whenever the credentials are present; with
+the credentials absent it is ignored.
 
 ### Secrets and variable
 
@@ -134,11 +163,12 @@ re-attempts issuance instead of starting from a broken state.
 After the switch the workflow checks the public address from the runner: that HTTP redirects permanently to
 HTTPS with the path and query intact, that the entry answers with the page itself and in the visitor's
 language rather than with a redirect, that the page is one request and arrives compressed, validated and
-confirmable, that HSTS is on both names over HTTPS and on neither over plain HTTP, that `www` lands on the
-encrypted apex, and that the language cookie is written only by a pick in the switcher — `Secure`, and absent
-from every page view. A failed check turns the run red and puts back the release that was serving before the
-run; a first install that never served is removed instead. The summary names the release that is serving after
-a rollback, and says plainly when a rollback could not complete and the site may be down.
+confirmable, that the icons answer with their own types and the vendored bytes, that HSTS is on both names
+over HTTPS and on neither over plain HTTP, that `www` lands on the encrypted apex, and that the language
+cookie is written only by a pick in the switcher — `Secure`, and absent from every page view. A failed check
+turns the run red and puts back the release that was serving before the run; a first install that never
+served is removed instead. The summary names the release that is serving after a rollback, and says plainly
+when a rollback could not complete and the site may be down.
 
 A rollback restores the release, not the proxy: the Caddyfile written by the run that failed stays in place,
 so HSTS and the site's own compression outlive it. That is deliberate — the proxy configuration is not part of
@@ -150,12 +180,13 @@ Set the four secrets and the `SITE_DOMAIN` variable, then push to `main` (or run
 **build only** unchecked). That is the whole procedure; the droplet is already provisioned. The first run is
 green only once the certificates exist for both names, so a domain whose DNS does not resolve to the droplet
 yet shows up as a red deploy that says TLS is the reason. To exercise the no-credentials path, run the
-workflow in a fork without secrets: build and smoke run, the deploy is skipped, and the run is green.
+workflow in a fork without secrets: the static-site check, build and smoke run, the deploy is skipped, and
+the run is green.
 
 The local tunnel is a preview only. Run with the site's own command it answers as production does at the site's
-level — language, compression, validators, cookies; HSTS and the HTTPS redirect are the proxy's and no tunnel
-has them. Served as plain `dist/` files its `/` is the English page and a pick records nothing. That difference
-is expected.
+level — language, compression, validators, cookies, icons; HSTS and the HTTPS redirect are the proxy's and no
+tunnel has them. Served as plain `dist/` files its `/` is the English page and a pick records nothing. That
+difference is expected.
 
 ## Content
 

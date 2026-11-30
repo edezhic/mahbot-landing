@@ -25,6 +25,10 @@ jobs:
         with:
           bun-version: 1.4.5
 
+      - name: Build and check the static site
+        id: dist
+        run: bash deploy/dist.sh
+
       - name: Compile the Linux artifact
         id: compile
         run: |
@@ -59,6 +63,7 @@ jobs:
       - name: Summary
         if: always()
         env:
+          DIST: ${{ steps.dist.outcome }}
           COMPILE: ${{ steps.compile.outcome }}
           BYTES: ${{ steps.compile.outputs.bytes }}
           SMOKE: ${{ steps.smoke.outcome }}

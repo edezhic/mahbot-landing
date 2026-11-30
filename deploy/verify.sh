@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
-# Proves the public address serves the real page over HTTPS and nothing over plain HTTP. Runs on the
-# runner. The site is HTTPS only: every HTTP request must answer with a permanent redirect.
+# Proves the public address serves the real page and its icons over HTTPS and nothing over plain HTTP.
+# Runs on the runner. The site is HTTPS only: every HTTP request must answer with a permanent redirect.
 set -euo pipefail
 
 : "${SITE_DOMAIN:?SITE_DOMAIN is not set}" "${DEPLOY_HOST:?DEPLOY_HOST is not set}"
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
 
 source "$(dirname "${BASH_SOURCE[0]}")/http.sh"
 
@@ -43,6 +47,7 @@ expect_page() { # <lang>
   body=$(request --fail "${https[@]}" "$base/$lang/") || fail "$base/$lang/ did not answer with a valid certificate"
   case $body in *"<html lang=\"$lang\""*) ;; *) fail "$base/$lang/ did not carry lang=$lang" ;; esac
   case $body in *MahBot*) ;; *) fail "$base/$lang/ did not name MahBot" ;; esac
+  expect_icons_declared "$base/$lang/" "$body"
 }
 
 for lang in en ru es; do
@@ -52,6 +57,21 @@ done
 css=$(request -o /dev/null -w '%{http_code} %{content_type}' "${https[@]}" "$base/styles.css") ||
   fail "$base/styles.css did not answer"
 case $css in "200 text/css"*) ;; *) fail "$base/styles.css answered '$css', not 200 text/css" ;; esac
+
+# The icons are separate files with their own types and a day's cache, and production serves the
+# vendored bytes: the tab icon and the Apple touch icon are the artwork the repository carries.
+expect_icon '/favicon.ico' "$base/favicon.ico" image/vnd.microsoft.icon "${https[@]}"
+expect_icon '/favicon-32.png' "$base/favicon-32.png" image/png "${https[@]}"
+expect_icon '/apple-touch-icon.png' "$base/apple-touch-icon.png" image/png "${https[@]}"
+
+expect_icon_file '/favicon.ico' "$base/favicon.ico" "$tmp/favicon.ico" \
+  "$root/assets/mb-icon.ico" "${https[@]}"
+expect_icon_file '/favicon-32.png' "$base/favicon-32.png" "$tmp/favicon-32.png" \
+  "$root/assets/favicon-32.png" "${https[@]}"
+expect_png 'the tab icon' "$tmp/favicon-32.png" 32x32 6
+expect_icon_file '/apple-touch-icon.png' "$base/apple-touch-icon.png" "$tmp/apple-touch-icon.png" \
+  "$root/assets/apple-touch-icon.png" "${https[@]}"
+expect_png 'the Apple touch icon' "$tmp/apple-touch-icon.png" 180x180 2
 
 # The entry answers with the page itself, not a redirect: a first-time visitor gets English.
 probe "$base/" "${https[@]}"
@@ -70,8 +90,9 @@ stored_ru=$(request --fail "${https[@]}" -H 'Cookie: lang-choice=ru' -H 'Accept-
   fail "$base/ did not answer for a stored pick"
 case $stored_ru in *'<html lang="ru"'*) ;; *) fail "a stored ru pick lost to Accept-Language: es" ;; esac
 
-# One request: the styles travel inside the page, and the canonical names its language address.
+# The page itself is one request: the styles travel inside it, and the canonical names its language address.
 expect_self_contained 'the page' "$entry"
+expect_icons_declared 'the entry' "$entry"
 
 # Compression is negotiated, and a missing Accept-Encoding means the page travels as it is.
 expect_header 'a br request' content-encoding br "${https[@]}" -H 'Accept-Encoding: br' "$base/en/"
@@ -118,4 +139,4 @@ expect_header 'plain HTTP' strict-transport-security '' "${http[@]}" "http://$SI
 expect_header 'plain HTTP on www' strict-transport-security '' \
   "${www_http[@]}" "http://www.$SITE_DOMAIN/en/?probe=1"
 
-echo "verify: http://$SITE_DOMAIN redirects permanently to https://$SITE_DOMAIN, which serves the page itself at the entry and at /en/, /ru/, /es/ in one request over a valid certificate, compresses and confirms it, sets HSTS, and records a language only on a pick"
+echo "verify: http://$SITE_DOMAIN redirects permanently to https://$SITE_DOMAIN, which serves the page itself at the entry and at /en/, /ru/, /es/ in one request over a valid certificate, compresses and confirms it, serves the vendored icons with their own types and a day's cache, sets HSTS, and records a language only on a pick"

@@ -35,9 +35,10 @@ const GLOBE = `<svg class="globe" viewBox="0 0 16 16" aria-hidden="true"><circle
 
 /**
  * One complete page, the only source of both the served and the built HTML. The stylesheet travels
- * inside the document, so a visit is one request; the canonical names the language address, which is
- * what the entry address serves without redirecting to it. The language picker is drawn in the hero's
- * top-right corner but comes last in the markup, so the skip link still lands on the call to action.
+ * inside the document, so the page itself is one request; the icons are separate files the browser
+ * fetches for its own chrome. The canonical names the language address, which is what the entry
+ * address serves without redirecting to it. The language picker is drawn in the hero's top-right
+ * corner but comes last in the markup, so the skip link still lands on the call to action.
  */
 export function renderPage(lang: Lang, install: Install): string {
   const c = content[lang];
@@ -67,6 +68,8 @@ export function renderPage(lang: Lang, install: Install): string {
 ${alternates}
 <meta name="twitter:card" content="summary">
 <link rel="canonical" href="/${lang}/">
+<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>${styles}</style>
 </head>
 <body>

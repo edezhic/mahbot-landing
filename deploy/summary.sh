@@ -9,6 +9,11 @@ site=${SITE_DOMAIN:-the site}
 build_summary() {
   echo "## Build"
   echo
+  case ${DIST:-} in
+    success) echo "- The static site built, and its pages and icons answered from plain files." ;;
+    failure) echo "- **The static-site check failed.** See the step log." ;;
+    *) echo "- Static site: not checked." ;;
+  esac
   case ${COMPILE:-} in
     success) echo "- Compiled \`server.ts\` into a Linux x86-64 baseline binary${BYTES:+ ($BYTES bytes)}." ;;
     failure) echo "- **Compilation failed.** See the step log." ;;
@@ -103,7 +108,7 @@ deploy_summary() {
       return
       ;;
     skip)
-      echo "**Skipped:** no server is configured. Build and smoke checks passed; nothing was sent to a server."
+      echo "**Skipped:** no server is configured. The static-site check, build and smoke passed; nothing was sent to a server."
       echo
       echo "Set the four deployment secrets and the \`SITE_DOMAIN\` variable to deploy."
       return

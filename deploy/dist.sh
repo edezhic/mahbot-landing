@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Builds the static site and proves a copy served from plain files carries the pages and the icons.
+# Usage: dist.sh
+set -euo pipefail
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+cd "$root"
+
+fail() { echo "$*"; exit 1; }
+
+source "$root/deploy/http.sh"
+
+bun build.ts
+
+# The icons are separate files at the root of the site, byte-for-byte the vendored artwork.
+for pair in "mb-icon.ico:favicon.ico" "favicon-32.png:favicon-32.png" "apple-touch-icon.png:apple-touch-icon.png"; do
+  cmp -s "assets/${pair%%:*}" "dist/${pair#*:}" || fail "dist/${pair#*:} is not assets/${pair%%:*}"
+done
+expect_png 'the tab icon' dist/favicon-32.png 32x32 6
+expect_png 'the Apple touch icon' dist/apple-touch-icon.png 180x180 2
+
+# Every page declares both icons at root-absolute addresses, so the entry and the language pages resolve them.
+for page in dist/index.html dist/en/index.html dist/ru/index.html dist/es/index.html; do
+  [ -f "$page" ] || fail "$page is missing"
+  expect_icons_declared "$page" "$(<"$page")"
+done
+
+# Serve dist/ as plain files with Bun — the only runtime the project requires — and fetch what the pages
+# declare, so a missing copy cannot pass unnoticed.
+log=$(mktemp)
+bun -e 'const s = Bun.serve({ port: 0, hostname: "127.0.0.1", routes: { "/*": { dir: "dist" } } }); console.log(s.port);' \
+  >"$log" 2>&1 &
+pid=$!
+trap 'kill "$pid" 2>/dev/null || true; rm -f "$log"' EXIT
+
+port=""
+for _ in $(seq 1 40); do
+  port=$(grep -m1 -E '^[0-9]+$' "$log" || true)
+  [ -n "$port" ] && break
+  sleep 0.25
+done
+[ -n "$port" ] || { cat "$log" >&2; fail "the plain-file server did not start"; }
+
+for path in / /en/ /ru/ /es/ /favicon.ico /favicon-32.png /apple-touch-icon.png; do
+  code=$(curl --silent --show-error --max-time 10 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port$path") ||
+    fail "$path did not answer from plain files"
+  [ "$code" = 200 ] || fail "$path answered $code from plain files, not 200"
+done
+
+echo "dist/: the entry and /en/, /ru/, /es/ are complete pages, and the icons they declare answer from plain files"
