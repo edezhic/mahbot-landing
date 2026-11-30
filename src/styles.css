@@ -295,6 +295,12 @@ a {
   gap: 1.75rem 2.5rem;
 }
 
+/* A capability page's card blocks fill the content column: three across on a wide screen, two on a
+   tablet, one on a phone. The landing page's cards keep their own count. */
+.examples {
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+}
+
 .card {
   border-top: 1px solid var(--rule);
   padding-top: 1rem;

@@ -29,6 +29,8 @@ type PageCopy = {
   intro: string;
   examples: Example[];
   integrations?: { title: string; text: string };
+  /** The longer scenarios under the simple examples, with the block's own heading. */
+  hardCases: { title: string; items: Example[] };
 };
 
 export type Copy = {
@@ -143,6 +145,23 @@ export const content: Record<Lang, Copy> = {
           title: "Integrations",
           text: "Most of this work happens in other people's systems — mail, a CRM, an internal tool, a site that has no API at all. MahBot does not wait for a plugin: ask, and it writes the connection itself, either as a small tool that talks to the service or by driving the browser you are already signed into. If it can be done through an API or by hand in a browser, it can be done on a schedule.",
         },
+        hardCases: {
+          title: "The hard cases",
+          items: [
+            {
+              title: "The whole office, not one task.",
+              text: "A dozen small automations running together: the inbox sorted before you sit down, last week's promises prepared, the month's invoices assembled, the weekly report written, the papers for a deadline ready a week early. Each is small. Together they are most of the administrative work of a working week.",
+            },
+            {
+              title: "The close of the month.",
+              text: "Invoices arrive as PDFs and as photographs, the bank statement as a file. They get matched, the ones without an invoice get flagged, the summary your accountant asks for gets produced, and the whole month ends up in a folder with a name that says what it is. Once a month, whether or not anyone remembers.",
+            },
+            {
+              title: "A new client arrives.",
+              text: "A signed contract arrives in the folder it watches. The folder is created, the contract filed, the welcome letter written from your template, the kick-off put in the diary, the first invoice prepared for the date the contract names. The same steps in the same order every time, and the one step that needs a person is the one that asks for you.",
+            },
+          ],
+        },
       },
       software: {
         title: "MahBot — software",
@@ -173,6 +192,23 @@ export const content: Record<Lang, Copy> = {
             text: "A form that writes into a spreadsheet, a bot that answers the same three questions, an internal page that replaces a shared file.",
           },
         ],
+        hardCases: {
+          title: "The hard cases",
+          items: [
+            {
+              title: "Five projects at once.",
+              text: "Five repositories on one machine, each with its own pipeline: a request becomes a ticket, the ticket is analysed, planned, built, reviewed and tested, and comes back as a commit. One project refactors, another fixes a bug, a third adds a feature — they do not queue behind each other. Start it on Monday and come back on Friday to work that is finished, with a record of what was done and why.",
+            },
+            {
+              title: "From a request to a release.",
+              text: "A customer asks for something on Monday morning. By the time you look, it has become a plan, the plan has become code in your repository, the code has been through reviewers and a tester, and the checks your project already had have run. What comes back is a finished ticket and a commit you can read, not a to-do list with a question attached.",
+            },
+            {
+              title: "The work nobody wants.",
+              text: "The migration that touches four hundred files, the tests nobody wrote, the dependency upgrade that breaks three things. Too big for an afternoon and too boring to enjoy: it goes ticket by ticket, checks each one, and does not stop halfway because it got bored.",
+            },
+          ],
+        },
       },
       documents: {
         title: "MahBot — documents",
@@ -203,6 +239,23 @@ export const content: Record<Lang, Copy> = {
             text: "A clause in a contract, a row in a spreadsheet, a slide in a deck: the original stays as it was and the new version is a separate file.",
           },
         ],
+        hardCases: {
+          title: "The hard cases",
+          items: [
+            {
+              title: "Two hundred contracts.",
+              text: "Two hundred supplier contracts, each from a different template. Ask for the ones that renew themselves, the notice periods, the penalties — and get a table with the answer and the page it came from in every file, plus the three contracts that say something the others do not.",
+            },
+            {
+              title: "The annual report.",
+              text: "Twelve months of spreadsheets from four departments, four different layouts, three ways of spelling the same client. The numbers get reconciled, the differences get flagged rather than smoothed over, and out come the report and the deck that goes with it — in last year's structure, so the comparison still means something.",
+            },
+            {
+              title: "The data room.",
+              text: "A folder of PDFs, a deadline and one question that needs an answer across all of them. Read everything, pull out the obligations, the dates and the amounts, and put them where a person can check them — with the source beside every line, because here a number without a source is a liability.",
+            },
+          ],
+        },
       },
       media: {
         title: "MahBot — media",
@@ -233,6 +286,23 @@ export const content: Record<Lang, Copy> = {
             text: "Trim a recording, put titles and music on it and render it on your own machine, with no upload and no queue — or describe a shot and get a short clip made for you.",
           },
         ],
+        hardCases: {
+          title: "The hard cases",
+          items: [
+            {
+              title: "Four hundred photographs.",
+              text: "Taken over three years by four people, on four different backgrounds. Brought to one look: the same crop, the same white, the same shadow, the same sharpness — and the same thing happens to every new photograph that arrives, without anyone opening an editor.",
+            },
+            {
+              title: "One idea, every format.",
+              text: "The wide banner, the square post, the story, the printed page, the thumbnail nobody looks at twice. One brief, one idea, and the idea recomposed for each size rather than cropped into it — with the text where it belongs at that size, and a set of versions to choose from instead of one take-it-or-leave-it.",
+            },
+            {
+              title: "The film.",
+              text: "Footage from a phone and a voice recorded in a kitchen. The clip is assembled on your own machine: the cuts, the titles, the lower third with the client's name, the music ducked under the voice, three versions at three lengths for three places — rendered here, with no upload and no queue.",
+            },
+          ],
+        },
       },
     },
     getTitle: "How to get it",
@@ -327,6 +397,23 @@ export const content: Record<Lang, Copy> = {
           title: "Интеграции",
           text: "Большая часть этой работы живёт в чужих системах: почта, CRM, внутренняя система, сайт, у которого нет никакого API. MahBot не ждёт готового плагина: попросите — и он напишет подключение сам, небольшим инструментом к сервису или через браузер, в котором вы уже вошли. Если это можно сделать через API или руками в браузере, это можно поставить на расписание.",
         },
+        hardCases: {
+          title: "Сложные задачи",
+          items: [
+            {
+              title: "Весь офис, а не одна задача.",
+              text: "Десяток небольших автоматизаций, работающих вместе: входящие разобраны до того, как вы сели, обещанное на прошлой неделе подготовлено, счета за месяц собраны, недельный отчёт написан, бумаги к сроку готовы за неделю до него. Каждая по отдельности мелочь. Вместе — почти вся канцелярская работа недели.",
+            },
+            {
+              title: "Закрытие месяца.",
+              text: "Счета приходят в PDF и фотографиями, выписка — файлом. Всё сопоставляется, строки выписки без счёта помечаются, сводка для бухгалтера собирается, а месяц оказывается в папке с понятным названием. Раз в месяц — помнит об этом кто-нибудь или нет.",
+            },
+            {
+              title: "Пришёл новый клиент.",
+              text: "В папке, за которой он следит, появляется подписанный договор. Создаётся папка, договор подшивается, приветственное письмо пишется по вашему шаблону, встреча-старт ставится в календарь, первый счёт готовится к дате из договора. Одни и те же шаги в одном и том же порядке — и единственный шаг, где нужен человек, это тот, где спрашивают вас.",
+            },
+          ],
+        },
       },
       software: {
         title: "MahBot — софт",
@@ -357,6 +444,23 @@ export const content: Record<Lang, Copy> = {
             text: "Форма, которая пишет в таблицу, бот, отвечающий на три одних и тех же вопроса, внутренняя страница вместо общего файла.",
           },
         ],
+        hardCases: {
+          title: "Сложные задачи",
+          items: [
+            {
+              title: "Пять проектов сразу.",
+              text: "Пять репозиториев на одной машине, у каждого свой конвейер: запрос становится тикетом, тикет проходит анализ, планирование, разработку, ревью и тесты и возвращается коммитом. Один проект переписывается, другой чинит ошибку, третий обрастает возможностями — они не стоят друг за другом в очереди. Запустите в понедельник и вернитесь в пятницу к готовой работе с записью о том, что и почему было сделано.",
+            },
+            {
+              title: "От запроса до релиза.",
+              text: "Клиент что-то попросил в понедельник утром. К тому моменту, как вы посмотрите, это уже план, план уже код в вашем репозитории, код прошёл через ревьюеров и тестировщика, а проверки, которые в проекте уже были, отработали. На выходе — закрытый тикет и коммит, который можно прочитать, а не список дел с вопросом в конце.",
+            },
+            {
+              title: "Работа, за которую никто не берётся.",
+              text: "Миграция на четыреста файлов, тесты, которые никто не написал, обновление зависимости, ломающее три вещи. Слишком много на один вечер и слишком скучно, чтобы получать удовольствие: он идёт тикет за тикетом, проверяет каждый и не бросает на середине, потому что надоело.",
+            },
+          ],
+        },
       },
       documents: {
         title: "MahBot — документы",
@@ -387,6 +491,23 @@ export const content: Record<Lang, Copy> = {
             text: "Пункт в договоре, строка в таблице, слайд в презентации: исходный файл остаётся как был, новая версия — отдельный файл.",
           },
         ],
+        hardCases: {
+          title: "Сложные задачи",
+          items: [
+            {
+              title: "Двести договоров.",
+              text: "Двести договоров с поставщиками, каждый по своему шаблону. Спросите про автоматическое продление, сроки уведомления, штрафы — и получите таблицу с ответом и страницей, откуда он взят, по каждому файлу, плюс три договора, которые говорят не то, что остальные.",
+            },
+            {
+              title: "Годовой отчёт.",
+              text: "Двенадцать месяцев таблиц из четырёх отделов, четыре разных формата, три варианта написания одного и того же клиента. Цифры сводятся, расхождения не замазываются, а помечаются, и на выходе — отчёт и презентация к нему, в прошлогодней структуре, чтобы сравнение что-то значило.",
+            },
+            {
+              title: "Папка для проверки.",
+              text: "Папка PDF, срок и один вопрос, на который нужен ответ по всем сразу. Прочитать всё, вытащить обязательства, даты и суммы и разложить так, чтобы человек мог проверить, — с источником рядом с каждой строкой: здесь цифра без источника — это риск.",
+            },
+          ],
+        },
       },
       media: {
         title: "MahBot — медиа",
@@ -417,6 +538,23 @@ export const content: Record<Lang, Copy> = {
             text: "Обрезать запись, наложить титры и музыку и отрендерить у себя на машине — без загрузки на сервис и без очереди. Или опишите кадр и получите короткий ролик.",
           },
         ],
+        hardCases: {
+          title: "Сложные задачи",
+          items: [
+            {
+              title: "Четыреста фотографий.",
+              text: "Сняты за три года четырьмя людьми на четырёх разных фонах. Приводятся к одному виду: тот же кадр, тот же белый, та же тень, та же резкость — и то же самое происходит с каждой новой фотографией, без того чтобы кто-то открывал редактор.",
+            },
+            {
+              title: "Одна идея во всех форматах.",
+              text: "Широкий баннер, квадратный пост, сторис, печатная страница, миниатюра, на которую никто не смотрит дважды. Один бриф, одна идея — и идея пересобрана под каждый размер, а не обрезана под него: текст там, где ему место при этом размере, и набор версий на выбор вместо одной-единственной.",
+            },
+            {
+              title: "Фильм.",
+              text: "Съёмка с телефона и голос, записанный на кухне. Ролик собирается у вас на машине: склейки, титры, плашка с именем клиента, музыка, уходящая под голос, три версии трёх длин для трёх площадок — отрендерено здесь, без загрузки на сервис и без очереди.",
+            },
+          ],
+        },
       },
     },
     getTitle: "Как получить",
@@ -511,6 +649,23 @@ export const content: Record<Lang, Copy> = {
           title: "Integraciones",
           text: "Casi todo este trabajo vive en sistemas de otros: el correo, un CRM, una herramienta interna, una web que no tiene API. MahBot no espera a que exista un complemento: se lo pides y escribe la conexión él mismo, con una pequeña herramienta que habla con el servicio o manejando el navegador en el que ya tienes la sesión abierta. Si se puede hacer por una API o a mano en el navegador, se puede poner en un calendario.",
         },
+        hardCases: {
+          title: "Los casos difíciles",
+          items: [
+            {
+              title: "Toda la oficina, no una tarea.",
+              text: "Una docena de automatizaciones pequeñas trabajando juntas: la bandeja ordenada antes de que te sientes, lo prometido la semana pasada preparado, las facturas del mes reunidas, el informe semanal escrito, los papeles de un plazo listos con una semana de antelación. Cada una es poca cosa. Juntas son casi todo el trabajo administrativo de una semana.",
+            },
+            {
+              title: "El cierre del mes.",
+              text: "Las facturas llegan en PDF y en fotos, el extracto del banco en un archivo. Se concilian, las líneas del extracto sin factura se marcan, se prepara el resumen que pide tu contable y el mes entero acaba en una carpeta con un nombre que dice lo que es. Una vez al mes, lo recuerde alguien o no.",
+            },
+            {
+              title: "Llega un cliente nuevo.",
+              text: "Un contrato firmado aparece en la carpeta que vigila. Se crea la carpeta, se archiva el contrato, se escribe la carta de bienvenida con tu plantilla, se pone en la agenda la reunión de arranque y se prepara la primera factura para la fecha que dice el contrato. Los mismos pasos en el mismo orden siempre, y el único paso que necesita a una persona es el que te pregunta a ti.",
+            },
+          ],
+        },
       },
       software: {
         title: "MahBot — software",
@@ -541,6 +696,23 @@ export const content: Record<Lang, Copy> = {
             text: "Un formulario que escribe en una hoja de cálculo, un bot que contesta a las mismas tres preguntas, una página interna que sustituye a un archivo compartido.",
           },
         ],
+        hardCases: {
+          title: "Los casos difíciles",
+          items: [
+            {
+              title: "Cinco proyectos a la vez.",
+              text: "Cinco repositorios en una máquina, cada uno con su propio proceso: una petición se convierte en un ticket, el ticket se analiza, se planifica, se construye, se revisa y se prueba, y vuelve como un commit. Un proyecto se reescribe, otro arregla un fallo, un tercero gana funciones: no hacen cola unos detrás de otros. Empieza un lunes y vuelve el viernes a trabajo terminado, con el registro de qué se hizo y por qué.",
+            },
+            {
+              title: "De la petición a la versión.",
+              text: "Un cliente pide algo un lunes por la mañana. Cuando mires, ya es un plan, el plan ya es código en tu repositorio, el código ha pasado por revisores y un probador, y las comprobaciones que tu proyecto ya tenía se han ejecutado. Lo que vuelve es un ticket cerrado y un commit que puedes leer, no una lista de tareas con una pregunta al final.",
+            },
+            {
+              title: "El trabajo que nadie quiere.",
+              text: "La migración que toca cuatrocientos archivos, las pruebas que nadie escribió, la actualización de dependencias que rompe tres cosas. Demasiado para una tarde y demasiado aburrido para disfrutarlo: va ticket a ticket, comprueba cada uno y no se para a medias porque se haya aburrido.",
+            },
+          ],
+        },
       },
       documents: {
         title: "MahBot — documentos",
@@ -571,6 +743,23 @@ export const content: Record<Lang, Copy> = {
             text: "Una cláusula de un contrato, una fila de una hoja, una diapositiva de una presentación: el original queda como estaba y la versión nueva es otro archivo.",
           },
         ],
+        hardCases: {
+          title: "Los casos difíciles",
+          items: [
+            {
+              title: "Doscientos contratos.",
+              text: "Doscientos contratos de proveedores, cada uno de una plantilla distinta. Pide los que se renuevan solos, los plazos de aviso, las penalizaciones, y obtén una tabla con la respuesta y la página de donde sale en cada archivo, más los tres contratos que dicen algo que los demás no dicen.",
+            },
+            {
+              title: "El informe anual.",
+              text: "Doce meses de hojas de cálculo de cuatro departamentos, cuatro formatos distintos, tres maneras de escribir el mismo cliente. Las cifras se concilian, las diferencias se marcan en lugar de disimularse, y salen el informe y la presentación que lo acompaña, con la estructura del año pasado para que la comparación siga significando algo.",
+            },
+            {
+              title: "La carpeta de revisión.",
+              text: "Una carpeta de PDF, una fecha límite y una pregunta que necesita respuesta en todos ellos. Leerlo todo, sacar las obligaciones, las fechas y los importes y ponerlos donde una persona pueda comprobarlos, con la fuente al lado de cada línea: aquí una cifra sin fuente es un riesgo.",
+            },
+          ],
+        },
       },
       media: {
         title: "MahBot — multimedia",
@@ -601,6 +790,23 @@ export const content: Record<Lang, Copy> = {
             text: "Recorta una grabación, ponle títulos y música y renderízala en tu propia máquina, sin subir nada y sin colas. O describe un plano y recibe un clip corto.",
           },
         ],
+        hardCases: {
+          title: "Los casos difíciles",
+          items: [
+            {
+              title: "Cuatrocientas fotos.",
+              text: "Hechas a lo largo de tres años por cuatro personas, sobre cuatro fondos distintos. Se llevan a un mismo aspecto: el mismo encuadre, el mismo blanco, la misma sombra, la misma nitidez, y lo mismo le pasa a cada foto nueva que llega, sin que nadie abra un editor.",
+            },
+            {
+              title: "Una idea en todos los formatos.",
+              text: "El banner ancho, la publicación cuadrada, la historia, la página impresa, la miniatura que nadie mira dos veces. Un brief, una idea, y la idea recompuesta para cada tamaño en lugar de recortada: el texto donde le toca a ese tamaño y un juego de versiones entre las que elegir en vez de una sola.",
+            },
+            {
+              title: "La película.",
+              text: "Metraje de un móvil y una voz grabada en una cocina. El clip se monta en tu propia máquina: los cortes, los títulos, el rótulo con el nombre del cliente, la música bajando bajo la voz, tres versiones de tres duraciones para tres sitios, renderizadas aquí, sin subir nada y sin colas.",
+            },
+          ],
+        },
       },
     },
     getTitle: "Cómo obtenerlo",

@@ -162,16 +162,20 @@ ${footer(c, release)}
 
 /**
  * A capability page: the capability's name, its introduction, the worked examples, the integrations
- * block where the capability has one, and the landing page's own closing call to action. It carries
- * no install command, so nothing on it follows the visitor's browser.
+ * block where the capability has one, the hard cases, and the landing page's own closing call to
+ * action. It carries no install command, so nothing on it follows the visitor's browser.
  */
 export function renderCapability(lang: Lang, page: Page, release: Release | null): string {
   const c = content[lang];
-  const { title, description, heading, intro, examples, integrations } = c.pages[page];
+  const { title, description, heading, intro, examples, integrations, hardCases } = c.pages[page];
 
   const worked = examples
     .map(({ title, text }) => `<article class="card"><h2>${title}</h2><p>${text}</p></article>`)
-    .join("\n        ");
+    .join("\n      ");
+  const hard = hardCases.items
+    .map(({ title, text }) => `<article class="card"><h3>${title}</h3><p>${text}</p></article>`)
+    .join("\n      ");
+
   const block = integrations
     ? `<section class="section">
     <h2>${integrations.title}</h2>
@@ -196,13 +200,17 @@ ${head({ title, description, locale: c.locale }, lang, `/${lang}/${page}/`)}
     ${picker(c, lang, `/${page}`)}
   </section>
   <section class="section">
-    <div class="prose">
-      <div class="cards">
-        ${worked}
-      </div>
+    <div class="cards examples">
+      ${worked}
     </div>
   </section>
-  ${block}<section class="section" id="get">
+  ${block}<section class="section">
+    <h2>${hardCases.title}</h2>
+    <div class="cards examples">
+      ${hard}
+    </div>
+  </section>
+  <section class="section" id="get">
     <div class="prose">
       <p>${c.getLede}</p>
     </div>
