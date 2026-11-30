@@ -379,6 +379,11 @@ a {
 /* ---------------------------------------------------------------- footer */
 
 .site-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
   border-top: 1px solid var(--rule);
   padding-block: 2rem;
   color: var(--muted);
@@ -387,6 +392,25 @@ a {
 
 .site-footer p {
   margin: 0;
+}
+
+/* The mark is the repository's only way in: a target big enough to hit, lifting to the page's ink on
+   hover and focus. */
+.github {
+  display: inline-flex;
+  padding: 0.2rem;
+  color: var(--muted);
+}
+
+.github:hover,
+.github:focus-visible {
+  color: var(--ink);
+}
+
+.github-mark {
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: currentColor;
 }
 
 @media (prefers-reduced-motion: reduce) {

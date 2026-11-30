@@ -10,6 +10,9 @@ import {
   type Lang,
 } from "./content";
 
+/** The stylesheet as it is delivered: its comments document the source and need not reach every visitor. */
+export const STYLES = styles.replace(/\/\*[\s\S]*?\*\//g, "");
+
 /** Which install command a page carries: the visitor's desktop system, or both when unsure. */
 export const INSTALLS = ["unix", "windows", "both"] as const;
 export type Install = (typeof INSTALLS)[number];
@@ -32,6 +35,9 @@ const switchLink = (lang: Lang, current: Lang) => {
 
 /** Drawn in the page: the mark costs no image file and no request. */
 const GLOBE = `<svg class="globe" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><ellipse cx="8" cy="8" rx="2.9" ry="6.25"/><path d="M1.75 8h12.5"/></svg>`;
+
+/** The GitHub mark, drawn the same way; the link's label is the name a screen reader announces. */
+const GITHUB = `<svg class="github-mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>`;
 
 /**
  * One complete page, the only source of both the served and the built HTML. The stylesheet travels
@@ -70,7 +76,7 @@ ${alternates}
 <link rel="canonical" href="/${lang}/">
 <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<style>${styles}</style>
+<style>${STYLES}</style>
 </head>
 <body>
 <a class="skip-link" href="#main">${c.skip}</a>
@@ -88,22 +94,10 @@ ${alternates}
       </nav>
     </details>
   </section>
-  <section class="section" id="what">
-    <h2>${c.whatTitle}</h2>
-    <div class="prose">
-      ${c.what.map((paragraph) => `<p>${paragraph}</p>`).join("\n      ")}
-    </div>
-  </section>
   <section class="section" id="does">
     <h2>${c.doesTitle}</h2>
     <div class="cards">
       ${c.does.map(card).join("\n      ")}
-    </div>
-  </section>
-  <section class="section" id="reach">
-    <h2>${c.reachTitle}</h2>
-    <div class="cards">
-      ${c.reach.map(card).join("\n      ")}
     </div>
   </section>
   <section class="section" id="get">
@@ -115,13 +109,19 @@ ${alternates}
       ${commands}
     </div>
     <p class="links">
-      <a href="${REPOSITORY}">${c.repositoryLabel}</a>
       <a href="${RELEASES}">${c.releasesLabel}</a>
     </p>
+  </section>
+  <section class="section" id="what">
+    <h2>${c.whatTitle}</h2>
+    <div class="prose">
+      ${c.what.map((paragraph) => `<p>${paragraph}</p>`).join("\n      ")}
+    </div>
   </section>
 </main>
 <footer class="site-footer">
   <p>${c.footer}</p>
+  <a class="github" href="${REPOSITORY}" aria-label="${c.repositoryLabel}">${GITHUB}</a>
 </footer>
 </body>
 </html>

@@ -26,8 +26,6 @@ type Copy = {
   what: string[];
   doesTitle: string;
   does: Block[];
-  reachTitle: string;
-  reach: Block[];
   getTitle: string;
   getLede: string;
   unixLabel: string;
@@ -43,7 +41,7 @@ export const content: Record<Lang, Copy> = {
     languageName: "English",
     title: "MahBot — your own team of digital workers",
     description:
-      "An open-source agentic system that runs on your own computer: engineering work, office documents, design and media. Installed with one command.",
+      "An open-source agentic system that runs on your own computer: automations, software, documents and media. Installed with one command.",
     skip: "Skip to content",
     languagesLabel: "Language",
     eyebrow: "Open. Free.",
@@ -59,29 +57,21 @@ export const content: Record<Lang, Copy> = {
     doesTitle: "What it does",
     does: [
       {
-        title: "Engineering work",
-        body: "Give it a job and it breaks the work into tickets, hands them to specialised agents, and has reviewers and a tester check the result before it finishes.",
+        title: "Automations",
+        body: "The routine work gets done without you: the inbox worked through and answered, the weekly reports written and sent, a project kept moving while you are elsewhere — it takes the job and brings you the finished result, not a reminder to do it.",
       },
       {
-        title: "Office documents",
-        body: "Word, Excel, PowerPoint and PDF: create a document, fill in your own template, edit an existing one, and work on PDF pages — merge, split, rotate, crop, resize, fill forms. Nothing you already have is overwritten.",
+        title: "Software",
+        body: "Give it a job and it runs a development pipeline: the work is broken into tickets, handed to specialised agents, and every result is checked by reviewers and a tester before it counts as done. It keeps going on its own — what comes back is finished work, not a progress report.",
       },
       {
-        title: "Design and media",
-        body: "Images and video: generate them and edit them. These run through OpenRouter and need an OpenRouter key, even when chat goes to your own endpoint.",
-      },
-    ],
-    reachTitle: "How you reach it",
-    reach: [
-      {
-        title: "Desktop app",
-        body: "A window on your own machine, with the same state as everything else.",
+        title: "Documents",
+        body: "Contracts, invoices, reports, presentations, spreadsheets, forms: read a file, fill in your own template, edit an existing one, produce a finished document. Word, Excel, PowerPoint and PDF.",
       },
       {
-        title: "Your own Telegram bot",
-        body: "You create a bot of your own and connect it after installing. There is no public MahBot bot to message.",
+        title: "Media",
+        body: "Retouch a photo, build a creative from a brief, lay out a page, cut and assemble a clip — images and video are made and edited for you.",
       },
-      { title: "Voice", body: "Off by default, like local transcription and spoken replies: switch them on, enrol a wake phrase, then talk." },
     ],
     getTitle: "How to get it",
     getLede: "One line in your terminal installs the program.",
@@ -89,14 +79,14 @@ export const content: Record<Lang, Copy> = {
     winLabel: "Windows (PowerShell)",
     repositoryLabel: "Repository",
     releasesLabel: "Releases",
-    footer: "MahBot — agents for everyone. Open source under MIT OR Apache-2.0.",
+    footer: "Open source under MIT OR Apache-2.0.",
   },
   ru: {
     locale: "ru_RU",
     languageName: "Русский",
     title: "MahBot — ваша команда цифровых сотрудников",
     description:
-      "Открытая агентная система, которая работает на вашем компьютере: инженерные задачи, офисные документы, дизайн и медиа. Ставится одной командой.",
+      "Открытая агентная система, которая работает на вашем компьютере: автоматизации, софт, документы и медиа. Ставится одной командой.",
     skip: "Перейти к содержимому",
     languagesLabel: "Язык",
     eyebrow: "Открыто. Бесплатно.",
@@ -112,31 +102,20 @@ export const content: Record<Lang, Copy> = {
     doesTitle: "Что он делает",
     does: [
       {
-        title: "Инженерная работа",
-        body: "Дайте ему задачу — он разбивает работу на тикеты, передаёт их специализированным агентам, а ревьюеры и тестировщик проверяют результат, прежде чем работа закончится.",
+        title: "Автоматизации",
+        body: "Рутинная работа делается без вас: входящие разобраны и отвечены, недельные отчёты написаны и отправлены, проект движется, пока вы заняты другим, — он берёт задачу и приносит готовый результат, а не напоминание сделать её.",
       },
       {
-        title: "Офисные документы",
-        body: "Word, Excel, PowerPoint и PDF: создать документ, заполнить свой шаблон, отредактировать готовый и работать со страницами PDF — объединять, разделять, поворачивать, обрезать, менять размер, заполнять формы. Ничего существующего не перезаписывается.",
+        title: "Софт",
+        body: "Дайте ему задачу — и он запускает конвейер разработки: работа разбивается на тикеты, уходит специализированным агентам, а каждый результат проверяют ревьюеры и тестировщик, прежде чем он будет принят. Дальше он идёт сам — на выходе готовая работа, а не отчёт о ходе.",
       },
       {
-        title: "Дизайн и медиа",
-        body: "Изображения и видео: генерировать и редактировать. Это идёт через OpenRouter и требует ключа OpenRouter, даже если чат работает через ваш собственный эндпоинт.",
-      },
-    ],
-    reachTitle: "Как до него добраться",
-    reach: [
-      {
-        title: "Приложение на компьютере",
-        body: "Окно на вашей машине с тем же состоянием, что и везде.",
+        title: "Документы",
+        body: "Договоры, счета, отчёты, презентации, таблицы, формы: прочитать файл, заполнить свой шаблон, отредактировать существующий, получить готовый документ. Word, Excel, PowerPoint и PDF.",
       },
       {
-        title: "Свой Telegram-бот",
-        body: "Вы создаёте своего бота и подключаете его после установки. Публичного бота MahBot, которому можно написать, нет.",
-      },
-      {
-        title: "Голос",
-        body: "По умолчанию выключен вместе с локальным распознаванием и озвучкой ответов: включите их, запишите фразу активации — и говорите.",
+        title: "Медиа",
+        body: "Отретушировать фотографию, собрать креатив по брифу, сверстать страницу, смонтировать ролик — изображения и видео создаются и редактируются за вас.",
       },
     ],
     getTitle: "Как получить",
@@ -145,14 +124,14 @@ export const content: Record<Lang, Copy> = {
     winLabel: "Windows (PowerShell)",
     repositoryLabel: "Репозиторий",
     releasesLabel: "Релизы",
-    footer: "MahBot — агенты для всех. Открытый код под MIT OR Apache-2.0.",
+    footer: "Открытый код под MIT OR Apache-2.0.",
   },
   es: {
     locale: "es_ES",
     languageName: "Español",
     title: "MahBot — tu propio equipo de empleados digitales",
     description:
-      "Sistema agéntico de código abierto que se ejecuta en tu propio ordenador: software, documentos ofimáticos, diseño y multimedia. Se instala con un comando.",
+      "Sistema agéntico de código abierto que se ejecuta en tu propio ordenador: automatizaciones, software, documentos y multimedia. Se instala con un comando.",
     skip: "Ir al contenido",
     languagesLabel: "Idioma",
     eyebrow: "Abierto. Gratis.",
@@ -168,31 +147,20 @@ export const content: Record<Lang, Copy> = {
     doesTitle: "Qué hace",
     does: [
       {
-        title: "Desarrollo de software",
-        body: "Le das un encargo y divide el trabajo en tickets, los reparte entre agentes especializados y hace que revisores y un probador comprueben el resultado antes de darlo por terminado.",
+        title: "Automatizaciones",
+        body: "El trabajo rutinario se hace sin ti: la bandeja de entrada revisada y contestada, los informes semanales escritos y enviados, un proyecto que sigue avanzando mientras estás en otra cosa — coge el encargo y te trae el resultado terminado, no un recordatorio para que lo hagas.",
       },
       {
-        title: "Documentos ofimáticos",
-        body: "Word, Excel, PowerPoint y PDF: crear un documento, rellenar tu propia plantilla, editar uno existente y trabajar con las páginas de un PDF (unir, dividir, girar, recortar, cambiar el tamaño y rellenar formularios). Nada de lo que ya tienes se sobrescribe.",
+        title: "Software",
+        body: "Le das un encargo y pone en marcha un proceso de desarrollo: el trabajo se divide en tickets, se reparte entre agentes especializados y revisores y un probador comprueban cada resultado antes de darlo por terminado. Sigue por su cuenta: lo que vuelve es trabajo terminado, no un informe de progreso.",
       },
       {
-        title: "Diseño y multimedia",
-        body: "Imágenes y vídeo: generarlos y editarlos. Esto pasa por OpenRouter y necesita una clave de OpenRouter, incluso cuando el chat usa tu propio endpoint.",
-      },
-    ],
-    reachTitle: "Cómo llegar a él",
-    reach: [
-      {
-        title: "Aplicación de escritorio",
-        body: "Una ventana en tu propia máquina, con el mismo estado que todo lo demás.",
+        title: "Documentos",
+        body: "Contratos, facturas, informes, presentaciones, hojas de cálculo, formularios: leer un archivo, rellenar tu propia plantilla, editar uno existente y obtener un documento terminado. Word, Excel, PowerPoint y PDF.",
       },
       {
-        title: "Tu propio bot de Telegram",
-        body: "Creas un bot tuyo y lo conectas después de instalar. No hay un bot público de MahBot al que escribir.",
-      },
-      {
-        title: "Voz",
-        body: "Desactivada por defecto, igual que la transcripción local y las respuestas habladas: actívalas, registra una frase de activación y habla.",
+        title: "Multimedia",
+        body: "Retoca una foto, crea una pieza a partir de un brief, maqueta una página, monta un clip: las imágenes y los vídeos se crean y se editan para ti.",
       },
     ],
     getTitle: "Cómo obtenerlo",
@@ -201,6 +169,6 @@ export const content: Record<Lang, Copy> = {
     winLabel: "Windows (PowerShell)",
     repositoryLabel: "Repositorio",
     releasesLabel: "Versiones",
-    footer: "MahBot — agentes para todos. Código abierto bajo MIT OR Apache-2.0.",
+    footer: "Código abierto bajo MIT OR Apache-2.0.",
   },
 };

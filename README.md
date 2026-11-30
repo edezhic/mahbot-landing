@@ -1,8 +1,8 @@
 # mahbot-landing
 
-MahBot's landing page: what MahBot is, what it does and how to get it, in English, Russian and Spanish.
-A stranger opens it and within a minute knows whether the product is for them; the install command is the
-page's only call to action.
+MahBot's landing page, in English, Russian and Spanish: the hero, then what it does, how to get it and what
+it is, with the repository in the footer. A stranger opens it and within a minute knows whether the product
+is for them; the install command is the page's only call to action.
 
 ## Run it
 
@@ -77,10 +77,12 @@ spare a repeat visit and short enough that new artwork does not stay invisible f
 
 ## Delivery
 
-The page is one request: the styles travel inside the document. The icon files are separate and do not
-count against the page's size budget; the two declarations themselves cost a few compressed bytes of it.
-The browser fetches an icon for its own chrome, not as part of the page. The server keeps `/styles.css`
-answering, so a page left in a browser's cache from before the change is not rendered unstyled.
+The page is one request: the styles travel inside the document, stripped of the comments that document them
+in the source. The icon files are separate and do not count against the page's size budget; the two
+declarations themselves cost a few compressed bytes of it. The browser fetches an icon for its own chrome,
+not as part of the page. The GitHub mark in the footer is drawn in the page, so it costs no file and no
+request. The server keeps `/styles.css` answering, so a page left in a browser's cache from before the
+change is not rendered unstyled.
 
 The site compresses its own responses once at startup — Brotli, gzip, or neither — and the proxy leaves that
 alone. Each page response carries a validator, so a repeat visit inside a one-minute window costs no request
@@ -191,13 +193,14 @@ difference is expected.
 ## Content
 
 Claims follow the product README at <https://github.com/edezhic/mahbot> but not its wording where it
-overstates a fresh install: voice, spoken replies and local transcription are off by default, the
-document tool writes into its own output folder, and rendering a page is the rasterizer's job rather
-than a document operation. The install commands and links are repeated verbatim, and the three
-languages must say the same thing. The hero — eyebrow, tagline, lede and button — the install lede, and the
-page and social title are the owner's own wording, supplied in each language: they are used verbatim and
-are never translated, reworded or extended. Copy lives in `src/content.ts`, one object per language; styles in
-`src/styles.css`, inlined into every page; `src/site.ts` renders every page from them.
+overstates a fresh install: voice, spoken replies and local transcription are off by default. The media
+card states what the work produces, not what it needs: it deliberately names no prerequisite for image
+and video work. The install commands and links are repeated verbatim, and the three languages must say the
+same thing. The hero — eyebrow, tagline, lede and button — the install lede, the four capability cards and
+their bodies, and the page and social title are the owner's own wording, supplied in each language: they
+are used verbatim and are never translated, reworded or extended. Copy lives in `src/content.ts`, one
+object per language; styles in `src/styles.css`, inlined into every page; `src/site.ts` renders every page
+from them.
 
 The Spanish page is general European Spanish: where a word differs between Spain and Latin America, or the
 choice is ambiguous, the European form is used (`ordenador`, `vídeo`), and neutral terms stay as they are.

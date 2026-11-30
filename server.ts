@@ -4,8 +4,7 @@ import faviconIco from "./assets/mb-icon.ico" with { type: "file" };
 import tabIcon from "./assets/favicon-32.png" with { type: "file" };
 import appleTouchIcon from "./assets/apple-touch-icon.png" with { type: "file" };
 import { LANGS, type Lang } from "./src/content";
-import { renderPage, type Install } from "./src/site";
-import styles from "./src/styles.css" with { type: "text" };
+import { renderPage, STYLES, type Install } from "./src/site";
 
 const DEFAULT_PORT = 8794;
 const configuredPort = Number(process.env.PORT?.trim() || Number.NaN);
@@ -240,7 +239,7 @@ const server = Bun.serve({
 
     // The stylesheet the page no longer asks for, kept so an old cached page is not left unstyled.
     if (pathname === "/styles.css") {
-      return new Response(styles, {
+      return new Response(STYLES, {
         headers: {
           "Content-Type": "text/css; charset=utf-8",
           "Cache-Control": "no-cache",
