@@ -4,6 +4,7 @@ import faviconIco from "./assets/mb-icon.ico" with { type: "file" };
 import tabIcon from "./assets/favicon-32.png" with { type: "file" };
 import appleTouchIcon from "./assets/apple-touch-icon.png" with { type: "file" };
 import { LANGS, PAGES, type Lang, type Page } from "./src/content";
+import { watchRelease, type Release } from "./src/release";
 import { renderCapability, renderPage, STYLES, type Install } from "./src/site";
 
 const DEFAULT_PORT = 8794;
@@ -103,26 +104,39 @@ function variants(html: string, tag: string): Record<Encoding, Variant> {
   };
 }
 
+/** Everything the site serves as a page, keyed the way a request looks it up. */
+type Site = {
+  pages: Map<Lang, Record<Install, Record<Encoding, Variant>>>;
+  capabilities: Map<string, Record<Encoding, Variant>>;
+};
+
 /**
- * The pages, compressed once when the site starts: doing it per request would cost more than the
- * transfer it saves. Every language has every install variant, so the lookup below is total.
+ * The whole site as it is served, rendered from the release the footer names and compressed once:
+ * doing that per request would cost more than the transfer it saves. Every language has every install
+ * variant, so the lookup is total. A new release changes the footer of every page, so the pages are
+ * built again and replace the old ones in one assignment: no request ever sees a half-built site.
  */
-const pages = new Map<Lang, Record<Install, Record<Encoding, Variant>>>();
-for (const lang of LANGS) {
-  pages.set(lang, {
-    unix: variants(renderPage(lang, "unix"), `${lang}-unix`),
-    windows: variants(renderPage(lang, "windows"), `${lang}-windows`),
-    both: variants(renderPage(lang, "both"), `${lang}-both`),
-  });
+function build(release: Release | null): Site {
+  const pages = new Map<Lang, Record<Install, Record<Encoding, Variant>>>();
+  const capabilities = new Map<string, Record<Encoding, Variant>>();
+  for (const lang of LANGS) {
+    pages.set(lang, {
+      unix: variants(renderPage(lang, "unix", release), `${lang}-unix`),
+      windows: variants(renderPage(lang, "windows", release), `${lang}-windows`),
+      both: variants(renderPage(lang, "both", release), `${lang}-both`),
+    });
+    for (const page of PAGES) {
+      capabilities.set(
+        `${lang}/${page}`,
+        variants(renderCapability(lang, page, release), `${lang}-${page}`),
+      );
+    }
+  }
+  return { pages, capabilities };
 }
 
-/** The capability pages: one per language and capability, the same for every visitor. */
-const capabilities = new Map<string, Record<Encoding, Variant>>();
-for (const lang of LANGS) {
-  for (const page of PAGES) {
-    capabilities.set(`${lang}/${page}`, variants(renderCapability(lang, page), `${lang}-${page}`));
-  }
-}
+/** Until the first check answers, the footer names no release; every check that changes one rebuilds. */
+let site = build(null);
 
 /**
  * The icons are embedded in the binary: the droplet receives nothing but the binary, so reading them
@@ -246,7 +260,7 @@ const server = Bun.serve({
     // The entry serves the page itself, in the language the visitor would otherwise be sent to.
     if (pathname === "/") {
       const lang = entryLang(request);
-      return send(pages.get(lang)![install], lang, ENTRY_CACHE, ENTRY_VARY, request);
+      return send(site.pages.get(lang)![install], lang, ENTRY_CACHE, ENTRY_VARY, request);
     }
 
     // Every other address is a language, optionally with a capability page under it. One trailing
@@ -259,9 +273,9 @@ const server = Bun.serve({
     const found = !lang
       ? undefined
       : page
-        ? capabilities.get(`${lang}/${page}`)
+        ? site.capabilities.get(`${lang}/${page}`)
         : segments.length === 1
-          ? pages.get(lang)![install]
+          ? site.pages.get(lang)![install]
           : undefined;
 
     // A pick in the switcher is the only thing that writes the cookie, and its link is the page's own
@@ -305,3 +319,9 @@ const server = Bun.serve({
 });
 
 console.log(`MahBot landing on http://${HOST}:${server.port}/`);
+
+// The socket is listening before the first check starts, so startup never waits for GitHub, and a
+// check that finds a new release rebuilds the pages the running site serves from then on.
+watchRelease((release) => {
+  site = build(release);
+});

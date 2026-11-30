@@ -1,9 +1,9 @@
 # mahbot-landing
 
 MahBot's landing page, in English, Russian and Spanish: the hero, then what it does, how to get it and what
-it is, with the repository in the footer — and a page of its own for each of the four capabilities. A
-stranger opens it and within a minute knows whether the product is for them; the install command is the
-page's only call to action.
+it is, with the repository and the newest release in the footer — and a page of its own for each of the four
+capabilities. A stranger opens it and within a minute knows whether the product is for them; the install
+command is the page's only call to action.
 
 ## Run it
 
@@ -17,6 +17,9 @@ the project has no dependencies, so a fresh clone needs nothing installed first.
 - `PORT` — port to listen on, default `8794`; `HOST` — bind address, default `127.0.0.1`.
 - `bun run build` writes the static site to `dist/`; `dist/` is not committed.
 - `bun start` is the one command to hand to anything that starts the site.
+- `RELEASE_API` — where the footer's version comes from, default GitHub's newest release of the product;
+  `RELEASE_INTERVAL_MS` — how often it is asked, default five minutes. The smoke test points both at a
+  stub, so what the footer names is checked without a network.
 
 `server.ts` is both the local server and the deployment entry: the pages and icons are compiled into it,
 so `bun build --compile server.ts` produces a single self-contained binary that needs no files beside it
@@ -48,12 +51,14 @@ The install block follows the request's `User-Agent`: a Windows client gets the 
 macOS or Linux client the shell command, and everyone else — phones, tablets, robots, a missing or unrecognised
 agent — both.
 
-Served by any plain static file server, `dist/` is a complete site: `/` shows the English page, every language
-stays reachable through the switcher, the twelve capability pages answer at their slashed addresses, and a
-pick simply opens that language's page — plain files ignore the marker and cannot record a choice. Plain
-files cannot pick a command either, so `dist/` always carries both, and each page's styles and copy travel
-inside it; only the icons are separate files. Only the binary chooses a language at `/`, compresses and
-validates; that divergence is deliberate.
+Served by any plain static file server, `dist/` is the whole site but one thing: `/` shows the English page,
+every language stays reachable through the switcher, the twelve capability pages answer at their slashed
+addresses, and a pick simply opens that language's page — plain files ignore the marker and cannot record a
+choice. Plain files cannot pick a command either, so `dist/` always carries both, and each page's styles and
+copy travel inside it; only the icons are separate files. What plain files cannot carry is the footer's
+version: that is the running server's knowledge of the newest release, so `dist/` pages have a footer with
+the licence and the mark alone. Only the binary chooses a language at `/`, compresses, validates and names a
+release; that divergence is deliberate.
 
 ## Icons
 
@@ -89,14 +94,26 @@ not as part of the page. The GitHub mark in the footer is drawn in the page, so 
 request. The server keeps `/styles.css` answering, so a page left in a browser's cache from before the
 change is not rendered unstyled.
 
-The site compresses its own responses once at startup — Brotli, gzip, or neither — and the proxy leaves that
-alone. Each page response carries a validator, so a repeat visit to a language address or a capability page
-inside a one-minute window costs no request and a later one is confirmed with a `304` instead of the body;
-what a response varies by is declared, so no cache hands one visitor another's page. The landing page follows
-the visitor's browser for its install command, so it varies by the user agent as well as the coding; a
-capability page carries no install command and is the same for everyone, so it varies by the encoding alone
-and is cacheable like the language pages. Page views set no cookie. The icons are served as stored, never
-compressed, and carry no validator.
+The footer names the product's newest published release, fetched by the running site and never by the
+visitor's browser. One request every five minutes goes to GitHub's newest-release endpoint, which skips
+drafts and prereleases; the tag is what the footer shows, linked to that release's page, with the product's
+name and the version as its accessible name, and marked so a translator leaves the token alone. Nothing is
+requested per visitor and nothing is requested per page. A change rebuilds every page around the new
+version, so each page's validator changes with its bytes and a copy a visitor holds is no longer confirmed:
+with the one-minute freshness window, a release published now is visible on a reload within about six
+minutes. A check that fails — GitHub unreachable, rate-limiting or answering with no release — keeps the
+version the site last saw, leaves a line in the service log, and never stops the site; a site that has never
+had a version serves a footer without one. The first check starts after the socket is listening, so startup
+never waits for GitHub.
+
+The site compresses its own responses once — Brotli, gzip, or neither — and again, in one pass, whenever
+the footer's release changes; the proxy leaves that alone. Each page response carries a validator, so a
+repeat visit to a language address or a capability page inside a one-minute window costs no request and a
+later one is confirmed with a `304` instead of the body; what a response varies by is declared, so no cache
+hands one visitor another's page. The landing page follows the visitor's browser for its install command, so
+it varies by the user agent as well as the coding; a capability page carries no install command and is the
+same for everyone, so it varies by the encoding alone and is cacheable like the language pages. Page views
+set no cookie. The icons are served as stored, never compressed, and carry no validator.
 
 ## Deploy
 
@@ -112,7 +129,10 @@ never measure a stale process: the entry answers with the page in the visitor's 
 request within its size budget, compression and the validator are what the site promises, the twelve
 capability pages answer within their own budgets and vary by encoding alone, and a page view writes no cookie
 while a pick in the switcher writes one, for the session only — and a pick on a capability page lands on that
-page in the language it names.
+page in the language it names. The footer's release is checked against a stub the smoke run drives: the
+version appears on all fifteen pages in their own language, a published release changes every page's
+validator so no held copy is confirmed, a failing check keeps the last version and logs it, and a site that
+has never had one serves without it.
 
 The static-site check, build and smoke always run. Server steps run only when the deployment credentials
 are present: with none, the run ends green and the summary says the deploy was skipped. A partial set fails
@@ -207,7 +227,7 @@ difference is expected.
 Claims follow the product README at <https://github.com/edezhic/mahbot> but not its wording where it
 overstates a fresh install: voice, spoken replies and local transcription are off by default. The media
 card states what the work produces, not what it needs: it deliberately names no prerequisite for image
-and video work. The install commands and links are repeated verbatim, and the three languages must say the
+and video work. The install commands are repeated verbatim, and the three languages must say the
 same thing. The owner's own wording, supplied in each language, is used verbatim and never translated,
 reworded or extended: the hero — eyebrow, tagline, lede and button — the install lede, the four capability
 cards with their bodies and "learn more" links, each capability page's title, introduction, worked examples

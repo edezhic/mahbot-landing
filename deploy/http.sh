@@ -35,19 +35,34 @@ set_cookie_of() { # [curl args...]; prints Set-Cookie lines, nonzero when the re
 }
 
 # A matching validator is confirmed with an empty 304 that repeats everything describing the body.
-# The comparison is per header: each must be present on the 200 and unchanged on the 304.
-expect_confirmation() { # <label> <etag> [curl args...]
-  local label=$1 etag=$2 status header before after
-  shift 2
-  status=$(request --fail -o /dev/null -w '%{http_code} %{size_download}' "$@" -H "If-None-Match: $etag") ||
-    fail "$label did not answer"
-  [ "$status" = "304 0" ] || fail "$label answered '$status', not 304 with no body"
-  for header in etag vary cache-control content-language content-encoding; do
-    before=$(header_of "$header" "$@") || fail "$label did not answer"
-    after=$(header_of "$header" "$@" -H "If-None-Match: $etag") || fail "$label did not answer"
-    [ -n "$before" ] || fail "$label sent no $header"
-    [ "$after" = "$before" ] || fail "the 304 changed $header from '$before' to '$after'"
+# The validator is read for itself, immediately before the conditional request: the footer's release
+# version arrives on its own schedule, so a page that changed between two requests of this check is
+# read again rather than failed — a deploy must not go red because the site did the right thing.
+expect_confirmation() { # <label> [curl args...]
+  local label=$1 attempt etag status header before after reason
+  shift
+  for attempt in 1 2 3 4; do
+    etag=$(header_of etag "$@") || fail "$label did not answer"
+    [ -n "$etag" ] || fail "$label sent no ETag"
+    status=$(request --fail -o /dev/null -w '%{http_code} %{size_download}' "$@" -H "If-None-Match: $etag") ||
+      fail "$label did not answer"
+    if [ "$status" != "304 0" ]; then
+      reason="answered '$status' to its own validator, not 304 with no body"
+      continue
+    fi
+    reason=""
+    for header in etag vary cache-control content-language content-encoding; do
+      before=$(header_of "$header" "$@") || fail "$label did not answer"
+      after=$(header_of "$header" "$@" -H "If-None-Match: $etag") || fail "$label did not answer"
+      [ -n "$before" ] || fail "$label sent no $header"
+      if [ "$after" != "$before" ]; then
+        reason="changed $header from '$before' to '$after' on the 304"
+        break
+      fi
+    done
+    if [ -z "$reason" ]; then return 0; fi
   done
+  fail "$label $reason"
 }
 
 # An icon is a separate file, not part of the page: it answers with its own type, is never sniffed,
@@ -129,7 +144,7 @@ expect_icons_declared() { # <label> <body>
 # the visitor, so it varies by encoding alone and is cacheable like the language pages. Both forms of
 # the address answer the page itself, it stays inside its budget, and its validator is confirmable.
 expect_capability_page() { # <base> <language/slug> [curl args...]
-  local base=$1 address=$2 lang=${2%%/*} budget=5120 body location size etag
+  local base=$1 address=$2 lang=${2%%/*} budget=5120 body location size
   shift 2
   if [ "$lang" = en ]; then budget=4096; fi
   body=$(request --fail "$@" "$base/$address/") || fail "/$address/ did not answer"
@@ -144,7 +159,5 @@ expect_capability_page() { # <base> <language/slug> [curl args...]
   expect_header "/$address/" content-encoding br "$@" -H 'Accept-Encoding: br' "$base/$address/"
   expect_header "/$address/" vary 'Accept-Encoding' "$@" "$base/$address/"
   expect_header "/$address/" cache-control 'private, max-age=60, must-revalidate' "$@" "$base/$address/"
-  etag=$(header_of etag "$@" -H 'Accept-Encoding: br' "$base/$address/") || fail "/$address/ did not answer"
-  [ -n "$etag" ] || fail "/$address/ sent no ETag"
-  expect_confirmation "/$address/" "$etag" "$@" -H 'Accept-Encoding: br' "$base/$address/"
+  expect_confirmation "/$address/" "$@" -H 'Accept-Encoding: br' "$base/$address/"
 }

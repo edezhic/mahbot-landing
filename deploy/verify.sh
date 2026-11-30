@@ -108,15 +108,29 @@ case $stored_ru in *'<html lang="ru"'*) ;; *) fail "a stored ru pick lost to Acc
 expect_self_contained 'the page' "$entry"
 expect_icons_declared 'the entry' "$entry"
 
+# The footer names the newest release once the site has managed to check GitHub. What GitHub answers
+# is not the runner's to control, so a version that is missing is not a failure; one that is there
+# must link the release, and say what it is to a screen reader.
+case $entry in
+  *'class="release'*)
+    case $entry in
+      *'href="https://github.com/edezhic/mahbot/releases/tag/'*) ;;
+      *) fail "the footer's version does not link a release on GitHub" ;;
+    esac
+    case $entry in
+      *'aria-label="MahBot '*[0-9]*) ;;
+      *) fail "the footer's version does not say what it is to a screen reader" ;;
+    esac
+    ;;
+esac
+
 # Compression is negotiated, and a missing Accept-Encoding means the page travels as it is.
 expect_header 'a br request' content-encoding br "${https[@]}" -H 'Accept-Encoding: br' "$base/en/"
 expect_header 'a gzip request' content-encoding gzip "${https[@]}" -H 'Accept-Encoding: gzip' "$base/en/"
 expect_header 'a request without Accept-Encoding' content-encoding '' "${https[@]}" "$base/en/"
 
 # The current validator is confirmed with an empty 304 that repeats everything describing the body.
-etag=$(header_of etag "${https[@]}" -H 'Accept-Encoding: br' "$base/en/") || fail "$base/en/ did not answer"
-[ -n "$etag" ] || fail "$base/en/ sent no ETag"
-expect_confirmation '/en/' "$etag" "${https[@]}" -H 'Accept-Encoding: br' "$base/en/"
+expect_confirmation '/en/' "${https[@]}" -H 'Accept-Encoding: br' "$base/en/"
 
 # The language cookie is a session preference written only by a pick in the switcher. A page view
 # must never set it, and over HTTPS the pick must be Secure. A request that does not answer fails

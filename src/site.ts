@@ -1,7 +1,6 @@
 import styles from "./styles.css" with { type: "text" };
 import {
   LANGS,
-  RELEASES,
   REPOSITORY,
   UNIX_INSTALL,
   WINDOWS_INSTALL,
@@ -11,6 +10,7 @@ import {
   type Lang,
   type Page,
 } from "./content";
+import type { Release } from "./release";
 
 /** The stylesheet as it is delivered: its comments document the source and need not reach every visitor. */
 export const STYLES = styles.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -79,11 +79,22 @@ const picker = (c: Copy, lang: Lang, path: string) =>
       </nav>
     </details>`;
 
-const footer = (c: Copy) =>
-  `<footer class="site-footer">
+/** The version and its address arrive from the network, so everything inserted from them is escaped. */
+const escape = (value: string) => value.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+
+const footer = (c: Copy, release: Release | null) => {
+  const mark = `<a class="github" href="${REPOSITORY}" aria-label="${c.repositoryLabel}">${GITHUB}</a>`;
+  // The version sits beside the mark, never in the middle of the footer, and a footer without one
+  // carries the mark alone rather than an empty group. A version is a token, not a word: a translator
+  // must leave it as GitHub names it.
+  const links = release
+    ? `<div class="footer-links"><a class="release notranslate" translate="no" href="${escape(release.url)}" aria-label="${escape(c.releaseLabel(release.version))}">${escape(release.version)}</a>${mark}</div>`
+    : mark;
+  return `<footer class="site-footer">
   <p>${c.footer}</p>
-  <a class="github" href="${REPOSITORY}" aria-label="${c.repositoryLabel}">${GITHUB}</a>
+  ${links}
 </footer>`;
+};
 
 /** A capability card and the link to its page; the link's label names the capability, its text does not. */
 const card = (lang: Lang, { title, body, page, more, moreLabel }: Block) =>
@@ -93,9 +104,10 @@ const card = (lang: Lang, { title, body, page, more, moreLabel }: Block) =>
  * One complete page, the only source of both the served and the built HTML. The stylesheet travels
  * inside the document, so the page itself is one request; the icons are separate files the browser
  * fetches for its own chrome. The canonical names the language address, which is what the entry
- * address serves without redirecting to it.
+ * address serves without redirecting to it. `release` is the version the footer names, or null when
+ * the site has none to name.
  */
-export function renderPage(lang: Lang, install: Install): string {
+export function renderPage(lang: Lang, install: Install, release: Release | null): string {
   const c = content[lang];
 
   const unix = { label: c.unixLabel, line: UNIX_INSTALL };
@@ -134,9 +146,6 @@ ${head(c, lang, `/${lang}/`)}
     <div class="commands">
       ${commands}
     </div>
-    <p class="links">
-      <a href="${RELEASES}">${c.releasesLabel}</a>
-    </p>
   </section>
   <section class="section" id="what">
     <h2>${c.whatTitle}</h2>
@@ -145,7 +154,7 @@ ${head(c, lang, `/${lang}/`)}
     </div>
   </section>
 </main>
-${footer(c)}
+${footer(c, release)}
 </body>
 </html>
 `;
@@ -156,7 +165,7 @@ ${footer(c)}
  * block where the capability has one, and the landing page's own closing call to action. It carries
  * no install command, so nothing on it follows the visitor's browser.
  */
-export function renderCapability(lang: Lang, page: Page): string {
+export function renderCapability(lang: Lang, page: Page, release: Release | null): string {
   const c = content[lang];
   const { title, description, heading, intro, examples, integrations } = c.pages[page];
 
@@ -203,7 +212,7 @@ ${head({ title, description, locale: c.locale }, lang, `/${lang}/${page}/`)}
     </p>
   </section>
 </main>
-${footer(c)}
+${footer(c, release)}
 </body>
 </html>
 `;

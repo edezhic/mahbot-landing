@@ -6,8 +6,9 @@ export const UNIX_INSTALL =
   "curl -fsSL https://raw.githubusercontent.com/edezhic/mahbot/main/install.sh | sh";
 export const WINDOWS_INSTALL =
   "irm https://raw.githubusercontent.com/edezhic/mahbot/main/install.ps1 | iex";
-export const REPOSITORY = "https://github.com/edezhic/mahbot";
-export const RELEASES = "https://github.com/edezhic/mahbot/releases";
+/** The product's repository: the footer's way in, and the releases the footer's version comes from. */
+export const REPOSITORY_SLUG = "edezhic/mahbot";
+export const REPOSITORY = `https://github.com/${REPOSITORY_SLUG}`;
 
 /** The four capabilities, one page each, at the same Latin slug in every language. */
 export const PAGES = ["automations", "software", "documents", "media"] as const;
@@ -52,7 +53,8 @@ export type Copy = {
   unixLabel: string;
   winLabel: string;
   repositoryLabel: string;
-  releasesLabel: string;
+  /** The footer version's accessible name: the visible text is the version alone, which says little. */
+  releaseLabel: (version: string) => string;
   footer: string;
 };
 
@@ -238,7 +240,7 @@ export const content: Record<Lang, Copy> = {
     unixLabel: "macOS and Linux",
     winLabel: "Windows (PowerShell)",
     repositoryLabel: "Repository",
-    releasesLabel: "Releases",
+    releaseLabel: (version) => `MahBot ${version} — latest release on GitHub`,
     footer: "Open source under MIT OR Apache-2.0.",
   },
   ru: {
@@ -422,7 +424,7 @@ export const content: Record<Lang, Copy> = {
     unixLabel: "macOS и Linux",
     winLabel: "Windows (PowerShell)",
     repositoryLabel: "Репозиторий",
-    releasesLabel: "Релизы",
+    releaseLabel: (version) => `MahBot ${version} — последний релиз на GitHub`,
     footer: "Открытый код под MIT OR Apache-2.0.",
   },
   es: {
@@ -606,7 +608,7 @@ export const content: Record<Lang, Copy> = {
     unixLabel: "macOS y Linux",
     winLabel: "Windows (PowerShell)",
     repositoryLabel: "Repositorio",
-    releasesLabel: "Versiones",
+    releaseLabel: (version) => `MahBot ${version} — última versión en GitHub`,
     footer: "Código abierto bajo MIT OR Apache-2.0.",
   },
 };
