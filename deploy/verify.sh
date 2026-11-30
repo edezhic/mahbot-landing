@@ -5,12 +5,15 @@ set -euo pipefail
 
 : "${SITE_DOMAIN:?SITE_DOMAIN is not set}" "${DEPLOY_HOST:?DEPLOY_HOST is not set}"
 
-request() { curl --silent --show-error --max-time 30 "$@"; }
-fields() { request -o /dev/null -w '%{http_code} %{redirect_url}' "$@"; }
+source "$(dirname "${BASH_SOURCE[0]}")/http.sh"
+
 fail() { echo "::error::$*"; exit 1; }
+fields() { request -o /dev/null -w '%{http_code} %{redirect_url}' "$@"; }
 
 http=(--resolve "$SITE_DOMAIN:80:$DEPLOY_HOST")
 https=(--resolve "$SITE_DOMAIN:443:$DEPLOY_HOST")
+www_http=(--resolve "www.$SITE_DOMAIN:80:$DEPLOY_HOST")
+www_https=(--resolve "www.$SITE_DOMAIN:443:$DEPLOY_HOST")
 base="https://$SITE_DOMAIN"
 
 # A request that never answered is reported as that, never as an empty answer.
@@ -37,7 +40,7 @@ expect_redirect "http://$SITE_DOMAIN/en/?probe=1" "$target" "${http[@]}"
 
 expect_page() { # <lang>
   local lang=$1 body
-  body=$(request "${https[@]}" "$base/$lang/") || fail "$base/$lang/ did not answer with a valid certificate"
+  body=$(request --fail "${https[@]}" "$base/$lang/") || fail "$base/$lang/ did not answer with a valid certificate"
   case $body in *"<html lang=\"$lang\""*) ;; *) fail "$base/$lang/ did not carry lang=$lang" ;; esac
   case $body in *MahBot*) ;; *) fail "$base/$lang/ did not name MahBot" ;; esac
 }
@@ -50,35 +53,69 @@ css=$(request -o /dev/null -w '%{http_code} %{content_type}' "${https[@]}" "$bas
   fail "$base/styles.css did not answer"
 case $css in "200 text/css"*) ;; *) fail "$base/styles.css answered '$css', not 200 text/css" ;; esac
 
-# The entry sends the visitor to their language; the page, not the status, is the proof.
-entry=$(request -L "${https[@]}" "$base/") || fail "$base/ did not answer"
-case $entry in *'<html lang="en"'*) ;; *) fail "the entry did not reach the English page" ;; esac
+# The entry answers with the page itself, not a redirect: a first-time visitor gets English.
+probe "$base/" "${https[@]}"
+[ "$code" = 200 ] || fail "$base/ answered '$code', not 200"
+[ -z "$location" ] || fail "$base/ redirected to '$location'; the entry must answer with the page"
+entry=$(request --fail "${https[@]}" "$base/") || fail "$base/ did not answer"
+case $entry in *'<html lang="en"'*) ;; *) fail "the entry did not serve the English page" ;; esac
 case $entry in *MahBot*) ;; *) fail "the entry did not name MahBot" ;; esac
 
-# The language cookie is a session preference written only by a pick in the switcher. A page view
-# must never set it, and over HTTPS the pick must be Secure.
-headers_of() { request -o /dev/null -D - "$@" | tr -d '\r'; }
-set_cookie_of() { headers_of "$@" | grep -i '^set-cookie:' || true; }
+# The language is asserted on the served page, never by following a redirect.
+accept_ru=$(request --fail "${https[@]}" -H 'Accept-Language: ru' "$base/") ||
+  fail "$base/ did not answer for Accept-Language: ru"
+case $accept_ru in *'<html lang="ru"'*) ;; *) fail "Accept-Language: ru did not serve the Russian page" ;; esac
 
+stored_ru=$(request --fail "${https[@]}" -H 'Cookie: lang-choice=ru' -H 'Accept-Language: es' "$base/") ||
+  fail "$base/ did not answer for a stored pick"
+case $stored_ru in *'<html lang="ru"'*) ;; *) fail "a stored ru pick lost to Accept-Language: es" ;; esac
+
+# One request: the styles travel inside the page, and the canonical names its language address.
+expect_self_contained 'the page' "$entry"
+
+# Compression is negotiated, and a missing Accept-Encoding means the page travels as it is.
+expect_header 'a br request' content-encoding br "${https[@]}" -H 'Accept-Encoding: br' "$base/en/"
+expect_header 'a gzip request' content-encoding gzip "${https[@]}" -H 'Accept-Encoding: gzip' "$base/en/"
+expect_header 'a request without Accept-Encoding' content-encoding '' "${https[@]}" "$base/en/"
+
+# The current validator is confirmed with an empty 304 that repeats everything describing the body.
+etag=$(header_of etag "${https[@]}" -H 'Accept-Encoding: br' "$base/en/") || fail "$base/en/ did not answer"
+[ -n "$etag" ] || fail "$base/en/ sent no ETag"
+expect_confirmation '/en/' "$etag" "${https[@]}" -H 'Accept-Encoding: br' "$base/en/"
+
+# The language cookie is a session preference written only by a pick in the switcher. A page view
+# must never set it, and over HTTPS the pick must be Secure. A request that does not answer fails
+# the run, so an absent header is never mistaken for silence.
 for lang in en ru es; do
-  [ -z "$(set_cookie_of "${https[@]}" "$base/$lang/")" ] || fail "$base/$lang/ set a cookie on a plain visit"
+  cookies=$(set_cookie_of "${https[@]}" "$base/$lang/") || fail "$base/$lang/ did not answer"
+  [ -z "$cookies" ] || fail "$base/$lang/ set a cookie on a plain visit"
 done
-[ -z "$(set_cookie_of "${https[@]}" "$base/")" ] || fail "$base/ set a cookie on a plain visit"
+cookies=$(set_cookie_of "${https[@]}" "$base/") || fail "$base/ did not answer"
+[ -z "$cookies" ] || fail "$base/ set a cookie on a plain visit"
 
 # The entry answers by the cookie and by the browser's preferences, so a cache in front must be told.
-entry_vary=$(request -o /dev/null -w '%header{vary}' "${https[@]}" "$base/")
-case $entry_vary in *Cookie*) ;; *) fail "$base/ did not declare Vary: Cookie, got '$entry_vary'" ;; esac
+expect_header_has 'the entry' vary Cookie "${https[@]}" "$base/"
 
-pick=$(request -o /dev/null -w '%{http_code} %{redirect_url} %header{cache-control}' "${https[@]}" "$base/ru/?lang=ru")
+pick=$(request -o /dev/null -w '%{http_code} %{redirect_url} %header{cache-control}' "${https[@]}" "$base/ru/?lang=ru") ||
+  fail "a pick in the switcher did not answer"
 [ "$pick" = "302 $base/ru/ no-store" ] || fail "a pick in the switcher answered '$pick'"
 
 # The whole header is asserted: the four attributes, no expiry, and nothing else.
-cookie=$(set_cookie_of "${https[@]}" "$base/ru/?lang=ru")
+cookie=$(set_cookie_of "${https[@]}" "$base/ru/?lang=ru") || fail "a pick in the switcher did not answer"
 [ "${cookie#*: }" = "lang-choice=ru; Path=/; Secure; HttpOnly; SameSite=Lax" ] ||
   fail "a pick wrote '$cookie', not the session cookie with Path=/, Secure, HttpOnly and SameSite=Lax"
 
 # www lands on the encrypted apex from both schemes; the proxy issues one certificate per hostname.
-expect_redirect "http://www.$SITE_DOMAIN/en/?probe=1" "$target" --resolve "www.$SITE_DOMAIN:80:$DEPLOY_HOST"
-expect_redirect "https://www.$SITE_DOMAIN/en/?probe=1" "$target" --resolve "www.$SITE_DOMAIN:443:$DEPLOY_HOST"
+expect_redirect "http://www.$SITE_DOMAIN/en/?probe=1" "$target" "${www_http[@]}"
+expect_redirect "https://www.$SITE_DOMAIN/en/?probe=1" "$target" "${www_https[@]}"
 
-echo "verify: http://$SITE_DOMAIN redirects permanently to https://$SITE_DOMAIN, which serves the page with a valid certificate and records a language only on a pick"
+# HSTS is set by the proxy on every encrypted answer, and on no plain one. The whole value is
+# asserted: no includeSubDomains, no preload.
+expect_header 'the encrypted apex' strict-transport-security 'max-age=15552000' "${https[@]}" "$base/"
+expect_header 'the encrypted www redirect' strict-transport-security 'max-age=15552000' \
+  "${www_https[@]}" "https://www.$SITE_DOMAIN/en/?probe=1"
+expect_header 'plain HTTP' strict-transport-security '' "${http[@]}" "http://$SITE_DOMAIN/en/?probe=1"
+expect_header 'plain HTTP on www' strict-transport-security '' \
+  "${www_http[@]}" "http://www.$SITE_DOMAIN/en/?probe=1"
+
+echo "verify: http://$SITE_DOMAIN redirects permanently to https://$SITE_DOMAIN, which serves the page itself at the entry and at /en/, /ru/, /es/ in one request over a valid certificate, compresses and confirms it, sets HSTS, and records a language only on a pick"

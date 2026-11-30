@@ -1,9 +1,13 @@
+import { createHash } from "node:crypto";
+import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import { LANGS, type Lang } from "./src/content";
-import { INSTALLS, renderPage, styles, type Install } from "./src/site";
+import { renderPage, type Install } from "./src/site";
+import styles from "./src/styles.css" with { type: "text" };
 
 const DEFAULT_PORT = 8794;
-const configuredPort = Number(process.env.PORT);
-const PORT = Number.isInteger(configuredPort) && configuredPort > 0 ? configuredPort : DEFAULT_PORT;
+const configuredPort = Number(process.env.PORT?.trim() || Number.NaN);
+/** `PORT=0` asks the operating system for a free port; the startup line reports the one it bound. */
+const PORT = Number.isInteger(configuredPort) && configuredPort >= 0 ? configuredPort : DEFAULT_PORT;
 const HOST = process.env.HOST ?? "127.0.0.1";
 
 /** Phones, tablets, consoles and TVs: some carry a desktop's tokens (an iPad has "Mac OS X", Android has "Linux"). */
@@ -42,48 +46,131 @@ function chosenLang(cookie: string | null): Lang | null {
   return null;
 }
 
+/**
+ * A weighted list header — `Accept-Language`, `Accept-Encoding` — as name/weight pairs, best first.
+ * Names are case-insensitive and may carry whitespace before their parameters; `q` defaults to 1.
+ */
+function weighted(header: string | null): { name: string; q: number }[] {
+  if (!header) return [];
+  return header
+    .split(",")
+    .flatMap((part) => {
+      const [token, ...params] = part.split(";");
+      const name = token.trim().toLowerCase();
+      if (!name) return [];
+      const weight = params.map((param) => param.trim().toLowerCase()).find((param) => param.startsWith("q="));
+      const q = weight ? Number(weight.slice(2)) : 1;
+      return [{ name, q: Number.isFinite(q) ? q : 0 }];
+    })
+    .sort((a, b) => b.q - a.q);
+}
+
 /** RFC 4647 lookup over the browser's preferences: exact tag first, then the primary subtag. */
 function preferredLang(header: string | null): Lang | null {
-  if (!header) return null;
-  const ranked = header
-    .split(",")
-    .map((part) => {
-      const [tag, ...params] = part.trim().split(";");
-      const weight = params
-        .map((param) => param.trim().toLowerCase())
-        .find((param) => param.startsWith("q="));
-      return { tag: tag.trim().toLowerCase(), q: weight ? Number(weight.slice(2)) : 1 };
-    })
-    .filter(({ tag, q }) => tag !== "" && Number.isFinite(q) && q > 0)
-    .sort((a, b) => b.q - a.q);
-
-  for (const { tag } of ranked) {
-    if (tag === "*") continue;
-    const match = LANGS.find((lang) => lang === tag || lang === tag.split("-")[0]);
+  for (const { name, q } of weighted(header)) {
+    if (q <= 0 || name === "*") continue;
+    const match = LANGS.find((lang) => lang === name || lang === name.split("-")[0]);
     if (match) return match;
   }
   return null;
 }
 
-const pages = Object.fromEntries(
-  LANGS.map((lang) => [
-    lang,
-    Object.fromEntries(INSTALLS.map((install) => [install, renderPage(lang, install)])),
-  ]),
-) as Record<Lang, Record<Install, string>>;
+/** What the site can send: Brotli first, gzip for clients without it, the page itself for the rest. */
+type Encoding = "br" | "gzip" | "identity";
 
-/** A language page. Nothing is written here: only a pick in the switcher sets the cookie. */
-function page(lang: Lang, install: Install): Response {
-  return new Response(pages[lang][install], {
-    headers: {
-      "Content-Type": "text/html; charset=utf-8",
-      "Content-Language": lang,
-      "Cache-Control": "private, no-cache",
-      // The install block depends on the client, so a cache must never reuse one variant for another.
-      Vary: "User-Agent",
-      "X-Content-Type-Options": "nosniff",
-    },
+type Variant = { body: Uint8Array; etag: string };
+
+/** A short digest of the exact bytes: the validator changes whenever one byte of the page does. */
+const digest = (body: Uint8Array) =>
+  createHash("sha256").update(body).digest("base64url").slice(0, 12);
+
+/**
+ * One page in its three encodings: the bytes and the validator that names them. The validator carries
+ * the language, the install variant and the encoding, so no cache can pair one body with another's
+ * description.
+ */
+function variants(lang: Lang, install: Install): Record<Encoding, Variant> {
+  const html = renderPage(lang, install);
+  const variant = (encoding: Encoding, body: Uint8Array): Variant => ({
+    body,
+    etag: `"${lang}-${install}-${encoding}-${digest(body)}"`,
   });
+  return {
+    br: variant("br", brotliCompressSync(html, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } })),
+    gzip: variant("gzip", gzipSync(html, { level: 9 })),
+    identity: variant("identity", Buffer.from(html)),
+  };
+}
+
+/**
+ * The pages, compressed once when the site starts: doing it per request would cost more than the
+ * transfer it saves. Every language has every install variant, so the lookup below is total.
+ */
+const pages = new Map<Lang, Record<Install, Record<Encoding, Variant>>>();
+for (const lang of LANGS) {
+  pages.set(lang, {
+    unix: variants(lang, "unix"),
+    windows: variants(lang, "windows"),
+    both: variants(lang, "both"),
+  });
+}
+
+/** Brotli, then gzip, then no encoding at all: the cheapest coding the client says it accepts. */
+function negotiate(header: string | null): Encoding {
+  const accepted = new Map(weighted(header).map(({ name, q }) => [name, q]));
+  // `*` covers every coding the header does not name.
+  const any = accepted.get("*") ?? 0;
+  if ((accepted.get("br") ?? any) > 0) return "br";
+  if ((accepted.get("gzip") ?? any) > 0) return "gzip";
+  return "identity";
+}
+
+/**
+ * The visitor's own copy of this exact variant is still current: confirm it instead of resending it.
+ * The comparison is the weak one of RFC 9110, so a validator an intermediary weakened still matches,
+ * and `*` matches anything.
+ */
+function unchanged(request: Request, etag: string): boolean {
+  const header = request.headers.get("if-none-match");
+  if (header === null) return false;
+  const bare = (candidate: string) => candidate.trim().replace(/^W\//, "");
+  return header.split(",").some((candidate) => {
+    const value = candidate.trim();
+    return value === "*" || bare(value) === bare(etag);
+  });
+}
+
+/** A language address is stable, so a short freshness window makes a repeat visit cost no request. */
+const PAGE_CACHE = "private, max-age=60, must-revalidate";
+/** The install command follows the client, so a cache must never reuse one variant for another. */
+const PAGE_VARY = "Accept-Encoding, User-Agent";
+
+/** The entry address is chosen per visitor, so it is confirmed on every visit instead of being reused. */
+const ENTRY_CACHE = "private, no-cache";
+/** At the entry the stored pick and the browser's preference decide the language too. */
+const ENTRY_VARY = "Accept-Encoding, User-Agent, Accept-Language, Cookie";
+
+/**
+ * A page, served the same at the entry address and at its own: the bytes and the validator are one,
+ * so the two addresses cannot drift apart. Only what describes the choice differs. Nothing is written
+ * here: only a pick in the switcher sets the cookie.
+ */
+function page(lang: Lang, install: Install, entry: boolean, request: Request): Response {
+  const encoding = negotiate(request.headers.get("accept-encoding"));
+  const { body, etag } = pages.get(lang)![install][encoding];
+  const headers: Record<string, string> = {
+    "Content-Type": "text/html; charset=utf-8",
+    "Content-Language": lang,
+    ETag: etag,
+    "Cache-Control": entry ? ENTRY_CACHE : PAGE_CACHE,
+    Vary: entry ? ENTRY_VARY : PAGE_VARY,
+    "X-Content-Type-Options": "nosniff",
+  };
+  if (encoding !== "identity") headers["Content-Encoding"] = encoding;
+
+  // The cheap confirmation repeats everything that describes the body, or a cache could pair them wrong.
+  if (unchanged(request, etag)) return new Response(null, { status: 304, headers });
+  return new Response(body, { headers });
 }
 
 /**
@@ -103,51 +190,50 @@ function pick(lang: Lang): Response {
 }
 
 /** The entry address: the pick, then the browser's own preferences, then English. */
-function entry(request: Request): Response {
-  const lang =
+function entryLang(request: Request): Lang {
+  return (
     chosenLang(request.headers.get("cookie")) ??
     preferredLang(request.headers.get("accept-language")) ??
-    "en";
-  return new Response(null, {
-    status: 302,
-    headers: {
-      Location: `/${lang}/`,
-      "Cache-Control": "no-store",
-      // The answer depends on the cookie and on the browser's preferences, so no cache may reuse it.
-      Vary: "Cookie, Accept-Language",
-    },
-  });
-}
-
-function asset(body: string, type: string): Response {
-  return new Response(body, {
-    headers: {
-      "Content-Type": type,
-      // No-cache like the pages, so a deploy never pairs fresh HTML with a stale stylesheet.
-      "Cache-Control": "no-cache",
-      "X-Content-Type-Options": "nosniff",
-    },
-  });
+    "en"
+  );
 }
 
 const server = Bun.serve({
   port: PORT,
   hostname: HOST,
   fetch(request) {
+    // A page is retrieved, never submitted: nothing here takes state, so other methods are refused.
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      return new Response("Method not allowed\n", {
+        status: 405,
+        headers: { "Content-Type": "text/plain; charset=utf-8", Allow: "GET, HEAD" },
+      });
+    }
+
     const url = new URL(request.url);
     const { pathname } = url;
     const segment = pathname.slice(1).replace(/\/$/, "");
-    const atEntry = pathname === "/";
     const picked = url.searchParams.get("lang");
+    const install = installFor(request.headers.get("user-agent"));
 
     // A pick in the switcher is the only thing that writes the cookie, and its link is the page's own
     // address marked with the language it names: /{lang}/?lang={lang}. Nothing else records anything.
     if (request.method === "GET" && picked === segment && isLang(picked)) return pick(picked);
 
-    if (atEntry) return entry(request);
-    if (isLang(segment)) return page(segment, installFor(request.headers.get("user-agent")));
+    // The entry serves the page itself, in the language the visitor would otherwise be sent to.
+    if (pathname === "/") return page(entryLang(request), install, true, request);
+    if (isLang(segment)) return page(segment, install, false, request);
 
-    if (pathname === "/styles.css") return asset(styles, "text/css; charset=utf-8");
+    // The stylesheet the page no longer asks for, kept so an old cached page is not left unstyled.
+    if (pathname === "/styles.css") {
+      return new Response(styles, {
+        headers: {
+          "Content-Type": "text/css; charset=utf-8",
+          "Cache-Control": "no-cache",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    }
 
     return new Response("Not found\n", {
       status: 404,

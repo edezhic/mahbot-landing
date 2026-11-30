@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Starts the compiled artifact with no environment and checks its default port and pages.
+# Starts the compiled artifact on a port the operating system picks and checks the entry, the pages,
+# compression, validators and the one response that writes a cookie.
 # Usage: smoke.sh <binary>
 set -euo pipefail
 
-binary=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
-port=8794
+binary=$(cd "$(dirname "${1:?usage: smoke.sh <binary>}")" && pwd)/$(basename "$1")
 work=$(mktemp -d)
 pid=""
 
@@ -21,81 +21,176 @@ trap cleanup EXIT
 # failed; diagnostics go to stderr with the step log.
 fail() { echo "$*"; exit 1; }
 
-# A .env in the working directory must not override the defaults: the artifact is
-# compiled with --no-compile-autoload-dotenv.
+source "$(dirname "${BASH_SOURCE[0]}")/http.sh"
+
+# A .env in the working directory must not override the environment: the artifact is compiled with
+# --no-compile-autoload-dotenv, and its startup line names the host and port it actually bound.
 printf 'PORT=8796\nHOST=0.0.0.0\n' > "$work/.env"
 
-( cd "$work" && exec env -u PORT -u HOST "$binary" ) >"$work/server.log" 2>&1 &
+# PORT=0 asks the operating system for a free port, so a stale server holding the default one cannot
+# make the checks measure the wrong process.
+( cd "$work" && exec env -u HOST PORT=0 "$binary" ) >"$work/server.log" 2>&1 &
 pid=$!
 
 for _ in $(seq 1 40); do
-  curl -fs -o /dev/null --max-time 2 "http://127.0.0.1:$port/en/" 2>/dev/null && break
+  grep -q 'MahBot landing on ' "$work/server.log" 2>/dev/null && break
   sleep 0.25
 done
-
-curl -fsS -o /dev/null --max-time 2 "http://127.0.0.1:$port/en/" || {
+startup=$(grep -m1 'MahBot landing on ' "$work/server.log" || true)
+[ -n "$startup" ] || {
   cat "$work/server.log" >&2
-  fail "the artifact did not answer on 127.0.0.1:$port"
+  fail "the artifact did not start"
+}
+# The startup line is printed once the socket is listening, and it names the host and port actually
+# bound: a .env in the working directory would have made it 0.0.0.0. The operating system chose the
+# port, so the line is the only place it can be read.
+if [[ $startup =~ ^MahBot\ landing\ on\ http://127\.0\.0\.1:([0-9]+)/$ ]]; then
+  port=${BASH_REMATCH[1]}
+else
+  cat "$work/server.log" >&2
+  fail "the artifact announced '$startup', not 127.0.0.1:<port>: a .env in the working directory was read"
+fi
+
+base="http://127.0.0.1:$port"
+
+# The two desktop user agents are named once: the install-command checks and the size budget both
+# depend on them.
+mac='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15'
+windows='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36'
+
+# The entry serves the page itself, not a redirect: a first-time visitor gets English.
+entry=$(request -o "$work/entry.html" -w '%{http_code}' "$base/") || fail "$base/ did not answer"
+[ "$entry" = "200" ] || fail "/ answered '$entry', not 200"
+location=$(header_of location "$base/") || fail "/ did not answer"
+[ -z "$location" ] || fail "/ sent Location '$location'; the entry must answer with the page"
+body=$(<"$work/entry.html")
+case $body in *'<html lang="en"'*) ;; *) fail "the entry did not serve the English page" ;; esac
+
+# The entry picks the language by precedence: the stored pick, then the browser's preferences,
+# then English. The page itself is the proof; no redirect is followed.
+expect_entry_lang() { # <lang> [curl args...]
+  local lang=$1 page
+  shift
+  page=$(request --fail "$@" "$base/") || fail "the entry did not answer for $*"
+  case $page in
+    *"<html lang=\"$lang\""*) ;;
+    *) fail "the entry did not serve $lang for $*" ;;
+  esac
 }
 
-entry=$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "http://127.0.0.1:$port/")
-[ "$entry" = "302 http://127.0.0.1:$port/en/" ] || fail "/ answered $entry"
+expect_entry_lang ru -H 'Accept-Language: ru-RU,ru;q=0.9'
+expect_entry_lang ru -H 'Cookie: lang-choice=ru'
+expect_entry_lang ru -H 'Cookie: lang-choice=ru' -H 'Accept-Language: es'
+expect_entry_lang es -H 'Cookie: lang=ru' -H 'Accept-Language: es'
+expect_entry_lang en -H 'Accept-Language:'
+
+# One request: the styles travel inside the page, and the canonical names its language address.
+expect_self_contained 'the entry page' "$body"
+
+# Compression is negotiated, and a refused coding is never chosen.
+expect_header 'a br request' content-encoding br -H 'Accept-Encoding: br' "$base/en/"
+expect_header 'a gzip request' content-encoding gzip -H 'Accept-Encoding: gzip' "$base/en/"
+expect_header 'a request offering br and gzip' content-encoding br \
+  -H 'Accept-Encoding: gzip, deflate, br' "$base/en/"
+expect_header 'a zstd request' content-encoding '' -H 'Accept-Encoding: zstd' "$base/en/"
+expect_header 'a request without Accept-Encoding' content-encoding '' "$base/en/"
+expect_header 'a request refusing br' content-encoding gzip -H 'Accept-Encoding: br;q=0, gzip' "$base/en/"
+expect_header 'a request with whitespace before the weight' content-encoding br \
+  -H 'Accept-Encoding: br ;q=1' "$base/en/"
+
+# The compressed page stays inside its budget: English under 4096 bytes, no page above 5120. Every
+# install variant is measured, because a growth confined to a desktop variant must not slip past; an
+# absent user agent gets the largest, "both", variant.
+for lang in en ru es; do
+  budget=5120
+  if [ "$lang" = en ]; then budget=4096; fi
+  for agent in '' "$mac" "$windows"; do
+    size=$(request --fail -o /dev/null -w '%{size_download}' -H 'Accept-Encoding: br' -A "$agent" \
+      "$base/$lang/") || fail "/$lang/ did not answer for user agent '$agent'"
+    [ "$size" -lt "$budget" ] ||
+      fail "the $lang page is $size bytes compressed for user agent '$agent', over the $budget-byte budget"
+  done
+done
+
+# The validator names the exact variant: the entry and the language address share it, while a
+# different coding, language or install variant gets its own.
+etag_br=$(header_of etag -H 'Accept-Encoding: br' "$base/en/") || fail "/en/ did not answer"
+[ -n "$etag_br" ] || fail "/en/ sent no ETag"
+etag_entry=$(header_of etag -H 'Accept-Encoding: br' "$base/") || fail "/ did not answer"
+[ "$etag_entry" = "$etag_br" ] || fail "the entry and /en/ sent different validators for the same page"
+etag_gzip=$(header_of etag -H 'Accept-Encoding: gzip' "$base/en/") || fail "/en/ did not answer"
+[ "$etag_br" != "$etag_gzip" ] || fail "br and gzip share one validator"
+etag_identity=$(header_of etag "$base/en/") || fail "/en/ did not answer"
+[ "$etag_identity" != "$etag_br" ] || fail "identity and br share one validator"
+[ "$etag_identity" != "$etag_gzip" ] || fail "identity and gzip share one validator"
+etag_ru=$(header_of etag -H 'Accept-Encoding: br' "$base/ru/") || fail "/ru/ did not answer"
+[ "$etag_br" != "$etag_ru" ] || fail "en and ru share one validator"
+etag_windows=$(header_of etag -H 'Accept-Encoding: br' -A "$windows" "$base/en/") ||
+  fail "/en/ did not answer for a Windows desktop"
+etag_none=$(header_of etag -H 'Accept-Encoding: br' -H 'User-Agent:' "$base/en/") ||
+  fail "/en/ did not answer without a user agent"
+[ "$etag_windows" != "$etag_none" ] || fail "the Windows and unknown install variants share one validator"
+
+# The current validator is confirmed with an empty 304 that repeats everything describing the body.
+expect_confirmation '/en/' "$etag_br" -H 'Accept-Encoding: br' "$base/en/"
+stale=$(request --fail -o /dev/null -w '%{http_code}' -H 'Accept-Encoding: br' \
+  -H 'If-None-Match: "en-both-br-stale"' "$base/en/") || fail "/en/ did not answer"
+[ "$stale" = "200" ] || fail "a stale validator answered $stale, not 200"
+weak=$(request --fail -o /dev/null -w '%{http_code}' -H 'Accept-Encoding: br' \
+  -H "If-None-Match: W/$etag_br" "$base/en/") || fail "/en/ did not answer"
+[ "$weak" = "304" ] || fail "a weakened validator answered $weak, not 304"
+
+# A language address is briefly fresh; the entry, whose language depends on the visitor, is
+# confirmed on every visit. Both declare every input that shapes the response.
+expect_header '/en/' cache-control 'private, max-age=60, must-revalidate' "$base/en/"
+expect_header_has '/en/' vary Accept-Encoding "$base/en/"
+expect_header_has '/en/' vary User-Agent "$base/en/"
+expect_header '/' cache-control 'private, no-cache' "$base/"
+for header in Accept-Encoding User-Agent Accept-Language Cookie; do
+  expect_header_has '/' vary "$header" "$base/"
+done
 
 # The language cookie is a session preference written only by a pick in the switcher: a page view
-# must never set it, and a stored pick must not override an address the visitor asked for.
-set_cookie() { curl -sS -o /dev/null -D - "$@" | tr -d '\r' | grep -i '^set-cookie:' || true; }
-entry_of() { curl -sS -o /dev/null -w '%{redirect_url}' "$@"; }
-
+# must never set it, and a stored pick must not override an address the visitor asked for. A
+# request that does not answer fails the run, so an absent header is never mistaken for silence.
 for lang in en ru es; do
-  [ -z "$(set_cookie "http://127.0.0.1:$port/$lang/")" ] || fail "/$lang/ set a cookie on a plain visit"
+  cookies=$(set_cookie_of "$base/$lang/") || fail "/$lang/ did not answer"
+  [ -z "$cookies" ] || fail "/$lang/ set a cookie on a plain visit"
 done
-[ -z "$(set_cookie "http://127.0.0.1:$port/")" ] || fail "/ set a cookie on a plain visit"
+cookies=$(set_cookie_of "$base/") || fail "/ did not answer"
+[ -z "$cookies" ] || fail "/ set a cookie on a plain visit"
 
-picked=$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url} %header{cache-control}' "http://127.0.0.1:$port/ru/?lang=ru")
-[ "$picked" = "302 http://127.0.0.1:$port/ru/ no-store" ] || fail "a pick answered '$picked'"
+picked=$(request --fail -o /dev/null -w '%{http_code} %{redirect_url} %header{cache-control}' "$base/ru/?lang=ru") ||
+  fail "a pick did not answer"
+[ "$picked" = "302 $base/ru/ no-store" ] || fail "a pick answered '$picked'"
 
-cookie=$(set_cookie "http://127.0.0.1:$port/ru/?lang=ru")
+cookie=$(set_cookie_of "$base/ru/?lang=ru") || fail "a pick did not answer"
 [ "${cookie#*: }" = "lang-choice=ru; Path=/; Secure; HttpOnly; SameSite=Lax" ] ||
   fail "a pick wrote '$cookie', not the session cookie with Path=/, Secure, HttpOnly and SameSite=Lax"
 
-[ "$(entry_of -H 'Cookie: lang-choice=ru' "http://127.0.0.1:$port/")" = "http://127.0.0.1:$port/ru/" ] ||
-  fail "the entry ignored the stored pick"
-[ "$(entry_of -H 'Cookie: lang-choice=ru' -H 'Accept-Language: es' "http://127.0.0.1:$port/")" = "http://127.0.0.1:$port/ru/" ] ||
-  fail "the browser's language beat the stored pick"
-[ "$(entry_of -H 'Cookie: lang=ru' -H 'Accept-Language: es' "http://127.0.0.1:$port/")" = "http://127.0.0.1:$port/es/" ] ||
-  fail "a lang cookie from an older version still chose the language"
-[ "$(entry_of -H 'Accept-Language: ru-RU,ru;q=0.9' "http://127.0.0.1:$port/")" = "http://127.0.0.1:$port/ru/" ] ||
-  fail "the entry ignored the browser's language"
-[ "$(entry_of -H 'Accept-Language:' "http://127.0.0.1:$port/")" = "http://127.0.0.1:$port/en/" ] ||
-  fail "the entry did not fall back to English"
-
 # An explicit address wins over a stored pick, and a marker naming another language moves nobody.
-body=$(curl -fsS -H 'Cookie: lang-choice=es' "http://127.0.0.1:$port/ru/?lang=es") ||
+body=$(request --fail -H 'Cookie: lang-choice=es' "$base/ru/?lang=es") ||
   fail "/ru/ with a stored es pick did not answer"
 case $body in *'<html lang="ru"'*) ;; *) fail "a stored pick or a mismatched marker left /ru/" ;; esac
-[ -z "$(set_cookie -H 'Cookie: lang-choice=es' "http://127.0.0.1:$port/ru/?lang=es")" ] ||
-  fail "a mismatched marker wrote a cookie"
+cookies=$(set_cookie_of -H 'Cookie: lang-choice=es' "$base/ru/?lang=es") ||
+  fail "a mismatched marker did not answer"
+[ -z "$cookies" ] || fail "a mismatched marker wrote a cookie"
 
-landed=$(curl -fsS -L "http://127.0.0.1:$port/ru/?lang=ru") || fail "a pick did not land on a page"
+landed=$(request --fail --location "$base/ru/?lang=ru") || fail "a pick did not land on a page"
 case $landed in *'<html lang="ru"'*) ;; *) fail "a pick did not land on the Russian page" ;; esac
 
-entry_vary=$(curl -sS -o /dev/null -w '%header{vary}' "http://127.0.0.1:$port/")
-for header in Cookie Accept-Language; do
-  case $entry_vary in *"$header"*) ;; *) fail "/ did not declare Vary: $header, got '$entry_vary'" ;; esac
-done
-
 for lang in en ru es; do
-  body=$(curl -fsS "http://127.0.0.1:$port/$lang/") || fail "/$lang/ did not answer"
+  body=$(request --fail "$base/$lang/") || fail "/$lang/ did not answer"
   case $body in *"<html lang=\"$lang\""*) ;; *) fail "/$lang/ did not carry lang=$lang" ;; esac
   case $body in *MahBot*) ;; *) fail "/$lang/ did not name MahBot" ;; esac
 done
 
 # The install block follows the user agent: one command for a desktop, both when the system is not
 # confidently a desktop. A wrong guess hides the command the visitor needs, so every case is checked.
-has() { printf '%s' "$1" | grep -Fq -- "$2"; }
+has() { grep -Fq -- "$2" <<<"$1"; }
 
 page_for() { # <user agent; empty means none>
-  if [ -n "$1" ]; then curl -fsS -A "$1" "http://127.0.0.1:$port/en/"; else curl -fsS -H 'User-Agent:' "http://127.0.0.1:$port/en/"; fi
+  if [ -n "$1" ]; then request --fail -A "$1" "$base/en/"; else request --fail -H 'User-Agent:' "$base/en/"; fi
 }
 
 expect_one() { # <label> <user agent> <present> <absent>
@@ -112,8 +207,8 @@ expect_both() { # <label> <user agent>
   has "$body" 'install.ps1' || fail "/en/ with $1 user agent is missing the PowerShell command"
 }
 
-expect_one Windows 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36' 'install.ps1' 'install.sh'
-expect_one 'desktop macOS' 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15' 'install.sh' 'install.ps1'
+expect_one Windows "$windows" 'install.ps1' 'install.sh'
+expect_one 'desktop macOS' "$mac" 'install.sh' 'install.ps1'
 expect_one 'desktop Linux' 'Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:126.0) Gecko/20100101 Firefox/126.0' 'install.sh' 'install.ps1'
 expect_both Android 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36'
 expect_both iOS 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1'
@@ -122,17 +217,20 @@ expect_both Googlebot 'Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P)
 expect_both 'an unknown' 'Mozilla/5.0 (X11; FreeBSD amd64)'
 expect_both 'a missing' ''
 
-vary=$(curl -sS -o /dev/null -w '%header{vary}' "http://127.0.0.1:$port/en/")
-case $vary in *User-Agent*) ;; *) fail "/en/ did not declare Vary: User-Agent, got '$vary'" ;; esac
-
-# Declared as client-dependent, but not made uncacheable: repeat visits must stay cheap.
-cache=$(curl -sS -o /dev/null -w '%header{cache-control}' "http://127.0.0.1:$port/en/")
-[ "$cache" = "private, no-cache" ] || fail "/en/ answered Cache-Control '$cache', not private, no-cache"
-
-css=$(curl -sS -o /dev/null -w '%{http_code} %{content_type}' "http://127.0.0.1:$port/styles.css")
+css=$(request -o /dev/null -w '%{http_code} %{content_type}' "$base/styles.css") ||
+  fail "/styles.css did not answer"
 case $css in "200 text/css"*) ;; *) fail "/styles.css answered $css" ;; esac
 
-missing=$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/no-such-page")
+missing=$(request -o /dev/null -w '%{http_code}' "$base/no-such-page") ||
+  fail "a missing path did not answer"
 [ "$missing" = "404" ] || fail "a missing path answered $missing"
 
-echo "the compiled artifact served /, /en/, /ru/, /es/ and /styles.css, chose the install command by user agent, and wrote the language cookie only on a pick"
+# A page is retrieved, never submitted: every other method is refused, even a conditional one.
+posted=$(request -o /dev/null -w '%{http_code} %header{allow}' -X POST "$base/") ||
+  fail "a POST did not answer"
+[ "$posted" = "405 GET, HEAD" ] || fail "a POST answered '$posted', not 405 with Allow: GET, HEAD"
+posted=$(request -o /dev/null -w '%{http_code}' -X POST -H 'If-None-Match: *' "$base/") ||
+  fail "a conditional POST did not answer"
+[ "$posted" != "304" ] || fail "a conditional POST was answered 304"
+
+echo "the compiled artifact ignored a .env in its working directory, served the page itself at / and /en/, /ru/, /es/ in one request, chose the language by precedence and the install command by user agent, negotiated compression within budget, validated and confirmed the exact variant, refused every method but GET and HEAD, and wrote the language cookie only on a pick"

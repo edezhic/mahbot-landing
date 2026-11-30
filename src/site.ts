@@ -10,8 +10,6 @@ import {
   type Lang,
 } from "./content";
 
-export { styles };
-
 /** Which install command a page carries: the visitor's desktop system, or both when unsure. */
 export const INSTALLS = ["unix", "windows", "both"] as const;
 export type Install = (typeof INSTALLS)[number];
@@ -35,7 +33,11 @@ const switchLink = (lang: Lang, current: Lang) => {
 /** Drawn in the page: the mark costs no image file and no request. */
 const GLOBE = `<svg class="globe" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><ellipse cx="8" cy="8" rx="2.9" ry="6.25"/><path d="M1.75 8h12.5"/></svg>`;
 
-/** One complete page: the only source of both the served and the built HTML. */
+/**
+ * One complete page, the only source of both the served and the built HTML. The stylesheet travels
+ * inside the document, so a visit is one request; the canonical names the language address, which is
+ * what the entry address serves without redirecting to it.
+ */
 export function renderPage(lang: Lang, install: Install): string {
   const c = content[lang];
   const alternates = LANGS.filter((other) => other !== lang)
@@ -63,7 +65,8 @@ export function renderPage(lang: Lang, install: Install): string {
 <meta property="og:locale" content="${c.locale}">
 ${alternates}
 <meta name="twitter:card" content="summary">
-<link rel="stylesheet" href="/styles.css">
+<link rel="canonical" href="/${lang}/">
+<style>${styles}</style>
 </head>
 <body>
 <a class="skip-link" href="#main">${c.skip}</a>

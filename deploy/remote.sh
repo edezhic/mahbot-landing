@@ -110,6 +110,9 @@ UNIT
 
 # The site is HTTPS only: every HTTP request is answered with a permanent redirect to the same path
 # and query on the encrypted apex, and www lands there too. Nothing is ever served over plain HTTP.
+# HSTS is never sent on a plain answer: it would pin a name that never proved it can serve TLS.
+# The site compresses and validates its own responses, so the proxy adds no encoding: re-encoding a
+# body here would pair it with a validator that describes a different one.
 write_caddyfile() { # <domain> <port>
   local domain=${1:?write_caddyfile needs the apex name} port=${2:?write_caddyfile needs the port}
   cat <<CADDY
@@ -123,9 +126,18 @@ http://$domain, http://www.$domain {
 
 https://$domain, https://www.$domain {
 	@www host www.$domain
+	# Six months, no includeSubDomains, no preload. The proxy owns it because it answers requests the
+	# site never sees: the www redirect below and the plain-HTTP redirect above.
+	header Strict-Transport-Security "max-age=15552000"
 	redir @www https://$domain{uri} permanent
-	encode zstd gzip
-	reverse_proxy 127.0.0.1:$port
+	reverse_proxy 127.0.0.1:$port {
+		# The site negotiates and produces its own encoding, and validates each one. Left on, the
+		# transport would ask for gzip itself and decompress the answer, pairing an unencoded body
+		# with an encoded validator.
+		transport http {
+			compression off
+		}
+	}
 }
 CADDY
 }

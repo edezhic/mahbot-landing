@@ -24,8 +24,8 @@ the project has no dependencies, so a fresh clone needs nothing installed first.
 
 | Address | What it is |
 | --- | --- |
-| `/` | The entry: sends the visitor to their language — the pick made in the switcher, then `Accept-Language`, then English. |
-| `/en/`, `/ru/`, `/es/` | The complete page in each language. Never redirected. |
+| `/` | The entry: the complete page in the visitor's language — the pick made in the switcher, then `Accept-Language`, then English. Served, never redirected. |
+| `/en/`, `/ru/`, `/es/` | The same page at its own address. These are the canonical ones, and the page names its language address in `<link rel="canonical">`, so the entry is not a duplicate. |
 
 The switcher is the browser's own disclosure: a compact control in the top-right corner showing the current
 language's two-letter code, which opens to list the three languages as plain links. The page carries no
@@ -40,12 +40,23 @@ wins, and the `lang` cookie older versions wrote on every page view is not read 
 
 The install block follows the request's `User-Agent`: a Windows client gets the PowerShell command, a desktop
 macOS or Linux client the shell command, and everyone else — phones, tablets, robots, a missing or unrecognised
-agent — both. Page responses carry `Vary: User-Agent`, so a cache never hands one client another's command.
+agent — both.
 
-Served by any plain static file server, `dist/` is a complete site: `/` shows the English page, every
-language stays reachable through the switcher, and a pick simply opens that language's page — plain files
-ignore the marker and cannot record a choice. Plain files cannot pick a command either, so `dist/` always
-carries both.
+Served by any plain static file server, `dist/` is a complete site: `/` shows the English page, every language
+stays reachable through the switcher, and a pick simply opens that language's page — plain files ignore the
+marker and cannot record a choice. Plain files cannot pick a command either, so `dist/` always carries both,
+and each page is self-contained. Only the binary chooses a language at `/`, compresses and validates; that
+divergence is deliberate.
+
+## Delivery
+
+The page is one request: the styles travel inside the document. The server keeps `/styles.css` answering, so a
+page left in a browser's cache from before the change is not rendered unstyled.
+
+The site compresses its own responses once at startup — Brotli, gzip, or neither — and the proxy leaves that
+alone. Each response carries a validator, so a repeat visit inside a one-minute window costs no request and a
+later one is confirmed with a `304` instead of the body; what a response varies by is declared, so no cache
+hands one visitor another's page. Page views set no cookie.
 
 ## Deploy
 
@@ -56,8 +67,10 @@ only** checked compiles and smoke-tests the artifact and touches nothing else.
 The build pins Bun 1.4.5 and runs `bun build --compile --target=bun-linux-x64-baseline` directly — never
 `bun start`, which would also start a server. The baseline target does not require AVX2, and the binary needs
 no language runtime; autoloading of `.env` and `bunfig.toml` is disabled, so only the unit's environment
-configures it. Every run smoke-tests `/en/`, `/ru/` and `/es/` from the compiled artifact, and checks that a
-page view writes no cookie while a pick in the switcher writes one, for the session only.
+configures it. Every run starts the artifact on a port proven free and smoke-tests it there, so a check can
+never measure a stale process: the entry answers with the page in the visitor's language, the page is one
+request within its size budget, compression and the validator are what the site promises, and a page view
+writes no cookie while a pick in the switcher writes one, for the session only.
 
 Build and smoke always run. Server steps run only when the deployment credentials are present: with none, the
 run ends green and the summary says the deploy was skipped. A partial set fails the run and names the missing
@@ -104,22 +117,31 @@ The action creates or changes no DNS records.
 
 The site is served over HTTPS only: HTTP answers every request with a permanent redirect to the same path and
 query on `https://mahbot.com`, and `www` lands on the encrypted apex too, so no visitor is ever shown an
-unencrypted copy. The certificate is not part of the release: it lives in the proxy's own storage and a
-rollback does not restore it, so a certificate problem is fixed by re-running the deploy, not by putting an
-older release back. The deploy waits briefly for issuance and, if no valid certificate exists for either name
-when it finishes, the deploy fails, the summary says TLS is the reason and the run is red. The proxy keeps its
-configuration and its certificate storage through that failure, so a retry re-attempts issuance instead of
-starting from a broken state.
+unencrypted copy. Every encrypted answer for either name — the pages, and the redirect that sends `www` to the
+apex — carries `Strict-Transport-Security: max-age=15552000`, without `includeSubDomains` and without
+`preload`; no plain-HTTP answer carries it. Once a browser has seen that header it refuses plain HTTP to these
+names for six months, so a certificate that later lapses becomes an outage with no fallback — which is why the
+deploy is as strict as it is about certificates. The certificate is not part of the release: it lives in the
+proxy's own storage and a rollback does not restore it, so a certificate problem is fixed by re-running the
+deploy, not by putting an older release back. The deploy waits briefly for issuance and, if no valid
+certificate exists for either name when it finishes, the deploy fails, the summary says TLS is the reason and
+the run is red. The proxy keeps its configuration and its certificate storage through that failure, so a retry
+re-attempts issuance instead of starting from a broken state.
 
 ### Verification and rollback
 
 After the switch the workflow checks the public address from the runner: that HTTP redirects permanently to
-HTTPS with the path and query intact, that the page and its stylesheet are served over the encrypted address
-in all three languages, that `www` lands on the encrypted apex, and that the language cookie is written only
-by a pick in the switcher — `Secure`, and absent from every page view. A failed check turns the run red and
-puts back the release that was serving before the run; a first install that never served is removed instead.
-The summary names the release that is serving after a rollback, and says plainly when a rollback could not
-complete and the site may be down.
+HTTPS with the path and query intact, that the entry answers with the page itself and in the visitor's
+language rather than with a redirect, that the page is one request and arrives compressed, validated and
+confirmable, that HSTS is on both names over HTTPS and on neither over plain HTTP, that `www` lands on the
+encrypted apex, and that the language cookie is written only by a pick in the switcher — `Secure`, and absent
+from every page view. A failed check turns the run red and puts back the release that was serving before the
+run; a first install that never served is removed instead. The summary names the release that is serving after
+a rollback, and says plainly when a rollback could not complete and the site may be down.
+
+A rollback restores the release, not the proxy: the Caddyfile written by the run that failed stays in place,
+so HSTS and the site's own compression outlive it. That is deliberate — the proxy configuration is not part of
+a release — but it means a rollback is never a way to undo a proxy change.
 
 ### First deploy
 
@@ -129,9 +151,10 @@ green only once the certificates exist for both names, so a domain whose DNS doe
 yet shows up as a red deploy that says TLS is the reason. To exercise the no-credentials path, run the
 workflow in a fork without secrets: build and smoke run, the deploy is skipped, and the run is green.
 
-The local tunnel is a preview only. Run with the site's own command it answers as production does; served as
-plain `dist/` files its `/` is the English page and a pick records nothing, while production `/` redirects
-to the visitor's language. That difference is expected.
+The local tunnel is a preview only. Run with the site's own command it answers as production does at the site's
+level — language, compression, validators, cookies; HSTS and the HTTPS redirect are the proxy's and no tunnel
+has them. Served as plain `dist/` files its `/` is the English page and a pick records nothing. That difference
+is expected.
 
 ## Content
 
@@ -140,7 +163,7 @@ overstates a fresh install: voice, spoken replies and local transcription are of
 document tool writes into its own output folder, and rendering a page is the rasterizer's job rather
 than a document operation. The install commands and links are repeated verbatim, and the three
 languages must say the same thing. Copy lives in `src/content.ts`, one object per language; styles in
-`src/styles.css`; `src/site.ts` renders every page from them.
+`src/styles.css`, inlined into every page; `src/site.ts` renders every page from them.
 
 The Spanish page is general European Spanish: where a word differs between Spain and Latin America, or the
 choice is ambiguous, the European form is used (`ordenador`, `vídeo`), and neutral terms stay as they are.
