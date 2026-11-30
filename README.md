@@ -194,10 +194,12 @@ Claims follow the product README at <https://github.com/edezhic/mahbot> but not 
 overstates a fresh install: voice, spoken replies and local transcription are off by default, the
 document tool writes into its own output folder, and rendering a page is the rasterizer's job rather
 than a document operation. The install commands and links are repeated verbatim, and the three
-languages must say the same thing. Copy lives in `src/content.ts`, one object per language; styles in
+languages must say the same thing. The hero — eyebrow, tagline, lede and button — the install lede, and the
+page and social title are the owner's own wording, supplied in each language: they are used verbatim and
+are never translated, reworded or extended. Copy lives in `src/content.ts`, one object per language; styles in
 `src/styles.css`, inlined into every page; `src/site.ts` renders every page from them.
 
 The Spanish page is general European Spanish: where a word differs between Spain and Latin America, or the
 choice is ambiguous, the European form is used (`ordenador`, `vídeo`), and neutral terms stay as they are.
 The locale tag is `es_ES`: one Spanish version for every Spanish-speaking visitor, `/es/` with `lang="es"`,
-not a regional variant. The Spanish tagline is the owner's own wording and is not reworded.
+not a regional variant.
