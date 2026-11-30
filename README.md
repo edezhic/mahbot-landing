@@ -31,7 +31,7 @@ at runtime.
 | --- | --- |
 | `/` | The entry: the complete page in the visitor's language — the pick made in the switcher, then `Accept-Language`, then English. Served, never redirected. |
 | `/en/`, `/ru/`, `/es/` | The same page at its own address. These are the canonical ones, and the page names its language address in `<link rel="canonical">`, so the entry is not a duplicate. |
-| `/en/automations/` … `/es/media/` | Twelve capability pages: one per capability, at the same Latin slug — `automations`, `software`, `documents`, `media` — in all three languages. Each carries the capability's name, an introduction, five worked examples and, on automations alone, an integrations block, then a block of three hard cases, then the landing page's own closing call to action and a link back to the overview. The examples and the hard cases are cards that fill the content column — three across on a wide screen, two on a tablet, one on a phone — while the page's running text keeps a narrow measure. Each names itself as its canonical address, and both the slashed and the unslashed form answer with the page and no redirect. |
+| `/en/automations/` … `/es/media/` | Twelve capability pages: one per capability, at the same Latin slug — `automations`, `software`, `documents`, `media` — in all three languages. Each carries the capability's name, an introduction, a block of three request → result exchanges, five worked examples and, on automations alone, an integrations block, then a block of three hard cases, then the landing page's own closing call to action and a link back to the overview. The examples and the hard cases are cards that fill the content column — three across on a wide screen, two on a tablet, one on a phone — while the page's running text keeps a narrow measure. Each names itself as its canonical address, and both the slashed and the unslashed form answer with the page and no redirect. |
 
 The switcher is the browser's own disclosure: a compact control at the top-right of the hero — the page's
 first block, with no band above it — showing the current language's two-letter code, which opens to list the
@@ -226,18 +226,27 @@ difference is expected.
 Claims follow the product README at <https://github.com/edezhic/mahbot> but not its wording where it
 overstates a fresh install: voice, spoken replies and local transcription are off by default. The media
 card states what the work produces, not what it needs: it deliberately names no prerequisite for image
-and video work. The hard cases stay inside what the product does: the automation engine fires on a moment
-or a repeating interval and runs a check when it fires, so no scenario claims a calendar rule or an event
-trigger, and the document reader does not read text out of scans, so none claims it does. The install
-commands are repeated verbatim, and the three languages must say the same thing.
+and video work. The page shows what the product does: where a case needs something the product has no
+built-in tool for — a mailbox, a weekday-at-nine schedule, a service with no API — the agent builds the
+missing piece itself, so no copy hedges about what the product supposedly cannot do. A capability the
+product genuinely lacks stays off the page and is raised with the owner for a decision, never written in
+as a limitation. The install commands are repeated verbatim, and the three languages must say the same
+thing.
+
+The request → result exchanges are the product's own conversation, drawn in the page: the visitor's
+request on the left and MahBot's answer on the right — the inverse of the usual messaging convention,
+and deliberate — in the product's ink, two fills and a monospace face from the system's own stack, with a
+decorative role mark above each answer. No image, no webfont, no request. Left and right mean nothing to
+a screen reader, so each bubble carries a hidden label naming who is speaking.
 
 The owner's own wording, supplied in each language, is used verbatim and never translated, reworded or
 extended: the hero — eyebrow, tagline, lede and button — the install lede, the four capability cards with
-their bodies and "learn more" links, each capability page's title, introduction, worked examples,
-integrations block and hard cases, and the page and social titles. The four "learn more" links read alike,
-so each one's accessible name adds the capability it leads to, and the visible words stay inside it. Copy
-lives in `src/content.ts`, one object per language, with a `pages` record for the capability pages; styles
-in `src/styles.css`, inlined into every page; `src/site.ts` renders every page from them.
+their bodies and "learn more" links, each capability page's title, introduction, exchanges, worked
+examples, integrations block and hard cases, and the page and social titles. The four "learn more" links
+read alike, so each one's accessible name adds the capability it leads to, and the visible words stay
+inside it. Copy lives in `src/content.ts`, one object per language, with a `pages` record for the
+capability pages; styles in `src/styles.css`, inlined into every page; `src/site.ts` renders every page
+from them.
 
 The Spanish page is general European Spanish: where a word differs between Spain and Latin America, or the
 choice is ambiguous, the European form is used (`ordenador`, `vídeo`), and neutral terms stay as they are.

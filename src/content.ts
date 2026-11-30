@@ -20,6 +20,9 @@ export type Block = { title: string; body: string; page: Page; more: string; mor
 /** A worked example: a short heading and what it produces. */
 type Example = { title: string; text: string };
 
+/** One exchange: what the visitor typed, what came back, and a line on how it was done. */
+export type Exchange = { request: string; answer: string; how: string };
+
 type PageCopy = {
   /** The tab title and the preview title: longer than the heading. */
   title: string;
@@ -27,6 +30,8 @@ type PageCopy = {
   /** The page's one top-level heading. */
   heading: string;
   intro: string;
+  /** The request → result block, between the introduction and the worked examples. */
+  exchanges: { title: string; items: Exchange[] };
   examples: Example[];
   integrations?: { title: string; text: string };
   /** The longer scenarios under the simple examples, with the block's own heading. */
@@ -40,6 +45,11 @@ export type Copy = {
   description: string;
   skip: string;
   languagesLabel: string;
+  /** Who is speaking in an exchange: announced by a screen reader, never shown. */
+  youLabel: string;
+  botLabel: string;
+  /** The label before the line on how an answer was produced. */
+  howLabel: string;
   eyebrow: string;
   tagline: string;
   lede: string;
@@ -69,6 +79,9 @@ export const content: Record<Lang, Copy> = {
       "An open-source agentic system that runs on your own computer: automations, software, documents and media. Installed with one command.",
     skip: "Skip to content",
     languagesLabel: "Language",
+    youLabel: "You",
+    botLabel: "MahBot",
+    howLabel: "How",
     eyebrow: "Open. Free.",
     tagline: "Your own agents",
     lede: "Scalable team of digital workers for all your needs",
@@ -119,6 +132,26 @@ export const content: Record<Lang, Copy> = {
         heading: "Automations",
         intro:
           "Describe the task once and say when it should happen. From then on MahBot does it on its own and brings you the result — not a reminder to do it yourself.",
+        exchanges: {
+          title: "What you ask, what you get",
+          items: [
+            {
+              request: "Every weekday by nine I want my inbox already sorted: what matters, what I can skip, what I have already answered. Drafts for the routine replies too.",
+              answer: "By nine: forty to sixty letters sorted into three lists, eight routine replies already sent on the rule you set, four letters marked as needing your decision.",
+              how: "On schedule, the agent connects to your mailbox through a tool it wrote itself for your provider, sorts the mail and prepares the drafts; sending follows the rule you agreed with it.",
+            },
+            {
+              request: "On the first of every month, collect the invoices from the folder, check them against the bank statement, and put the differences in their own file. And make sure no invoice goes missing.",
+              answer: "March: thirty-four invoices, thirty-two matched, two out by 1,200 and 340. One invoice was never a file — it was found as a scan in the mail and attached.",
+              how: "Once a month the agent reads the folder and the statement, matches the amounts, and hunts for what is missing in the mail; differences are listed, not smoothed over.",
+            },
+            {
+              request: "Watch three competitors — their prices, new products, job ads. A short weekly note on what changed. If something serious happens, tell me straight away.",
+              answer: "Monday, nine: half a page of changes. On Thursday it wrote separately: the second competitor has put up a new price list, lower than yours.",
+              how: "Once a week the agent goes through the sites, compares them with last week and sends only what actually changed; something serious goes out on its own, at once.",
+            },
+          ],
+        },
         examples: [
           {
             title: "The weekly report.",
@@ -170,6 +203,26 @@ export const content: Record<Lang, Copy> = {
         heading: "Software",
         intro:
           "Hand it a job the way you would hand it to a team — a website, a script that saves an hour a week, a fix in something that already exists. It breaks the work into tickets, gives them to specialised agents, and every result is checked before it counts as done.",
+        exchanges: {
+          title: "What you ask, what you get",
+          items: [
+            {
+              request: "Run development on five projects at the same time: shop-api, billing, admin, mobile-backend and internal-tools. I will drop tasks on the board. I want results, not reports.",
+              answer: "Five repositories, each with its own board and its own pipeline. In a week: twenty-three tickets closed, five in progress. Every one with a commit and a record of who checked what.",
+              how: "Five working folders, each with its own pipeline: analysis, plan, development, review, tests. The tickets do not queue behind each other.",
+            },
+            {
+              request: "The client wants a button in their account that exports all their orders to Excel. Build it and ship it.",
+              answer: "An Export button in the account, the file assembled from the database, twelve thousand orders out in three seconds. Tests for an empty list and for a hundred thousand rows. Committed and pushed to your repository.",
+              how: "An analyst reads the request, an engineer writes the code and the tests, reviewers and a tester check it, your project's own checks run at the end.",
+            },
+            {
+              request: "We have four hundred files to migrate off the old CRM. Move them to the new one, lose nothing, and show me that nothing was lost.",
+              answer: "The migration, run for real: four hundred of four hundred records, twelve fields, seven duplicate clients merged, and a reconciliation report that proves it.",
+              how: "The script is written, run against a copy first and then against the live database; the reconciliation is a separate pass that has to match before the job counts as done.",
+            },
+          ],
+        },
         examples: [
           {
             title: "The script you never get round to.",
@@ -217,6 +270,26 @@ export const content: Record<Lang, Copy> = {
         heading: "Documents",
         intro:
           "The documents your work is made of: contracts and invoices, reports and presentations, spreadsheets and forms. MahBot reads them, fills in your own template, edits what already exists and produces a finished file.",
+        exchanges: {
+          title: "What you ask, what you get",
+          items: [
+            {
+              request: "Here is a folder of forty supply contracts, some of them scans. I need a table: term, auto-renewal, penalties — and separately, where the terms are worse than our standard ones.",
+              answer: "Forty rows. Six renew themselves, eleven carry a penalty above your standard — marked. A second file with the source for every row: which contract, which page. Three of them were scans.",
+              how: "Each file is read on its own, the terms are pulled out and compared with your standard; scans are read as images.",
+            },
+            {
+              request: "Put the annual report together: four departments, twelve months each, all in different formats. Same shape as last year's.",
+              answer: "A thirty-four page report, eighteen charts, a fourteen slide deck. Three clients spelled three ways, merged into one. Where the departments disagree, the differences are listed on their own page rather than averaged away.",
+              how: "Four workbooks are read and brought to one structure, the figures are reconciled, and the document is assembled from your previous year's shape.",
+            },
+            {
+              request: "I have two hundred letters from contractors over the year. I need to know what we promised whom, and what is still open.",
+              answer: "A table of two hundred rows: contractor, what was promised, by when, status. Thirty-one promises with no closing letter, in their own list. Every line links back to the letter it came from.",
+              how: "The letters are read through the same self-written mail tool, the promises and dates are pulled out, and every statement keeps a link to its source.",
+            },
+          ],
+        },
         examples: [
           {
             title: "Your template, filled in.",
@@ -264,6 +337,26 @@ export const content: Record<Lang, Copy> = {
         heading: "Media",
         intro:
           "Product shots, posts, creatives, clips. MahBot retouches and resizes what you already have, makes new images from a description, and assembles video.",
+        exchanges: {
+          title: "What you ask, what you get",
+          items: [
+            {
+              request: "Four hundred product photos, taken at different times on different backgrounds. I need one look: white background, the same frame, 1200×1200. And new photos should come out the same way.",
+              answer: "Four hundred photos: three hundred and ninety-seven brought to one look, three rejected — the product is cut off at the edge. Drop new photos into the inbox folder and the same chain runs.",
+              how: "One chain of operations is applied to the whole folder; results land in a new folder and the originals are not touched.",
+            },
+            {
+              request: "I need a launch kit: a 1200×628 banner, a square for social, a story, a cover for the article. One style, dark background, product on the right.",
+              answer: "Twelve files across four sizes, one style. Three variants per size, so there is something to choose from. Sources in the folder.",
+              how: "Variants are generated from the description, the ones whose composition matches the brief are kept, and they are delivered as one set.",
+            },
+            {
+              request: "Here is a forty-minute webinar recording. I need a ninety-second clip: the best moments, captions with the speakers' names, music under the voice, and a thirty-second version for stories.",
+              answer: "Two clips, ninety and thirty seconds, six and three moments. Captions with names, music on its own track below the voice. mp4, rendered on your machine.",
+              how: "The recording is broken into fragments with a transcript, the strong moments are chosen, the cut, the captions and the audio are assembled into a composition and rendered locally.",
+            },
+          ],
+        },
         examples: [
           {
             title: "The product photo.",
@@ -299,7 +392,7 @@ export const content: Record<Lang, Copy> = {
             },
             {
               title: "The film.",
-              text: "Footage from a phone and a voice recorded in a kitchen. The clip is assembled on your own machine: the cuts, the titles, the lower third with the client's name, the music ducked under the voice, three versions at three lengths for three places — rendered here, with no upload and no queue.",
+              text: "Footage from a phone and a voice recorded in a kitchen. The clip is assembled on your own machine: the cuts, the titles, the lower third with the client's name, the music under the voice, three versions at three lengths for three places — rendered here, with no upload and no queue.",
             },
           ],
         },
@@ -321,6 +414,9 @@ export const content: Record<Lang, Copy> = {
       "Открытая агентная система, которая работает на вашем компьютере: автоматизации, софт, документы и медиа. Ставится одной командой.",
     skip: "Перейти к содержимому",
     languagesLabel: "Язык",
+    youLabel: "Вы",
+    botLabel: "MahBot",
+    howLabel: "Как",
     eyebrow: "Открыто. Бесплатно.",
     tagline: "Ваши агенты",
     lede: "Масштабируемая команда цифровых сотрудников — под любые задачи.",
@@ -371,6 +467,26 @@ export const content: Record<Lang, Copy> = {
         heading: "Автоматизации",
         intro:
           "Опишите задачу один раз и скажите, когда её выполнять. Дальше MahBot делает её сам и приносит готовый результат, а не напоминание сделать всё вручную.",
+        exchanges: {
+          title: "Что просите — что получаете",
+          items: [
+            {
+              request: "С понедельника по пятницу к девяти утра у меня должен быть разобранный входящий: что важно, что можно не читать, на что я уже ответил. Черновики ответов на типовые письма — тоже.",
+              answer: "К девяти: сорок–шестьдесят писем разложены по трём спискам, восемь типовых ответов уже отправлены по вашему правилу, четыре письма помечены как «нужно ваше решение».",
+              how: "По расписанию агент подключается к вашему ящику через инструмент, который сам написал под вашего провайдера, разбирает письма и готовит черновики; отправка идёт по правилу, которое вы с ним согласовали.",
+            },
+            {
+              request: "Первого числа каждого месяца собирай счета из папки, сверяй с выпиской из банка, расхождения — отдельным файлом. И следи, чтобы ни один счёт не потерялся.",
+              answer: "Март: тридцать четыре счёта, тридцать два сошлись, по двум расхождение на 1 200 и 340. Один счёт вообще не был файлом — нашёлся сканом в почте, приложен.",
+              how: "Раз в месяц агент читает папку и выписку, сопоставляет суммы, а недостающее ищет в почте; расхождения перечисляет, а не сглаживает.",
+            },
+            {
+              request: "Следи за тремя конкурентами: цены, новые продукты, вакансии. Раз в неделю — короткая сводка, что изменилось. Если что-то серьёзное — сразу.",
+              answer: "Понедельник, девять: полстраницы изменений. В четверг написал отдельно: у второго конкурента на сайте появился новый прайс, ниже вашего.",
+              how: "Раз в неделю агент обходит сайты, сравнивает с прошлой неделей и присылает только то, что действительно изменилось; серьёзное уходит сразу и отдельно.",
+            },
+          ],
+        },
         examples: [
           {
             title: "Недельный отчёт.",
@@ -422,6 +538,26 @@ export const content: Record<Lang, Copy> = {
         heading: "Софт",
         intro:
           "Отдайте ему задачу так, как отдали бы команде: сайт, скрипт, который экономит час в неделю, исправление в том, что уже работает. Он разбивает работу на тикеты, передаёт их специализированным агентам, и каждый результат проверяется, прежде чем считается готовым.",
+        exchanges: {
+          title: "Что просите — что получаете",
+          items: [
+            {
+              request: "Веди разработку пяти проектов параллельно: shop-api, billing, admin, mobile-backend и internal-tools. Задачи буду кидать в доску. Мне нужен результат, а не отчёты.",
+              answer: "Пять репозиториев, у каждого своя доска и свой конвейер. За неделю: двадцать три тикета закрыто, пять в работе. У каждого — коммит и запись, кто что проверил.",
+              how: "Пять рабочих папок, у каждой свой конвейер: анализ, план, разработка, ревью, тесты. Тикеты не стоят в общей очереди.",
+            },
+            {
+              request: "Клиент просит в личном кабинете кнопку, которая выгружает все его заказы в Excel. Сделай и выкати.",
+              answer: "Кнопка «Экспорт» в кабинете, файл собирается из базы, двенадцать тысяч заказов выгружаются за три секунды. Тесты на пустой список и на сто тысяч строк. Коммит отправлен в ваш репозиторий.",
+              how: "Аналитик разбирает запрос, инженер пишет код и тесты, ревьюеры и тестировщик проверяют, ваши собственные проверки прогоняются в конце.",
+            },
+            {
+              request: "У нас четыреста файлов, которые надо перенести со старой CRM. Перенеси, ничего не потеряй и покажи, что не потеряли.",
+              answer: "Миграция, прогнанная по-настоящему: четыреста из четырёхсот записей, двенадцать полей, семь дублей клиентов сведены, отчёт сверки в подтверждение.",
+              how: "Скрипт пишется, прогоняется сначала на копии, потом на боевой базе; сверка — отдельный проход, и без её совпадения работа не считается сделанной.",
+            },
+          ],
+        },
         examples: [
           {
             title: "Скрипт, до которого не доходят руки.",
@@ -469,6 +605,26 @@ export const content: Record<Lang, Copy> = {
         heading: "Документы",
         intro:
           "Документы, из которых состоит работа: договоры и счета, отчёты и презентации, таблицы и формы. MahBot читает их, заполняет ваш собственный шаблон, правит то, что уже есть, и отдаёт готовый файл.",
+        exchanges: {
+          title: "Что просите — что получаете",
+          items: [
+            {
+              request: "Вот папка с сорока договорами поставки, часть — сканы. Нужна таблица: срок, автопродление, штрафы, и отдельно — где условия хуже наших стандартных.",
+              answer: "Сорок строк. У шести автопродление, у одиннадцати штраф выше вашего стандарта — помечены. Второй файл — источник по каждой строке: какой договор, какая страница. Три договора были сканами.",
+              how: "Каждый файл читается отдельно, условия вытаскиваются и сверяются с вашим стандартом; сканы читаются как изображения.",
+            },
+            {
+              request: "Собери годовой отчёт: четыре отдела, у каждого двенадцать месяцев, форматы разные. Как в прошлогоднем.",
+              answer: "Отчёт на тридцать четыре страницы, восемнадцать графиков, презентация на четырнадцать слайдов. Три клиента записаны по-разному — сведены в одного. Где отделы расходятся, расхождения перечислены отдельной страницей, а не усреднены.",
+              how: "Четыре книги читаются и приводятся к одной структуре, цифры сводятся, документ собирается по прошлогоднему образцу.",
+            },
+            {
+              request: "У меня двести писем от подрядчиков за год. Нужно понять, кому что мы обещали и что до сих пор не закрыто.",
+              answer: "Таблица на двести строк: подрядчик, что обещали, к какому сроку, статус. Тридцать одно обещание без закрывающего письма — отдельным списком. У каждой строки ссылка на письмо, откуда она взята.",
+              how: "Письма читаются тем же самописным инструментом к почте, обещания и сроки вытаскиваются, у каждого утверждения остаётся ссылка на источник.",
+            },
+          ],
+        },
         examples: [
           {
             title: "Ваш шаблон, заполненный.",
@@ -516,6 +672,26 @@ export const content: Record<Lang, Copy> = {
         heading: "Медиа",
         intro:
           "Фотографии товара, посты, креативы, ролики. MahBot ретуширует и меняет размер того, что уже есть, создаёт новые изображения по описанию и монтирует видео.",
+        exchanges: {
+          title: "Что просите — что получаете",
+          items: [
+            {
+              request: "Четыреста фото товаров, сняты в разное время на разные фоны. Нужен один вид: белый фон, одинаковый кадр, 1200×1200. И новые фото должны получаться такими же.",
+              answer: "Четыреста фото: триста девяносто семь приведены к одному виду, три отбракованы — товар обрезан по краю. Новые фото кладёте в папку «входящие», цепочка та же.",
+              how: "Одна цепочка операций применяется ко всей папке; результат — в новой папке, исходники не изменяются.",
+            },
+            {
+              request: "Нужен комплект для запуска: баннер 1200×628, квадрат для соцсетей, сторис, обложка для статьи. Один стиль, тёмный фон, продукт справа.",
+              answer: "Двенадцать файлов в четырёх размерах, один стиль. По три варианта на размер — есть из чего выбрать. Исходники в папке.",
+              how: "Варианты генерируются по описанию, отбираются те, где композиция соответствует брифу, и складываются в один комплект.",
+            },
+            {
+              request: "Вот запись вебинара на сорок минут. Нужен ролик на девяносто секунд: лучшие моменты, титры с именами спикеров, музыка тише голоса, и версия на тридцать секунд для сторис.",
+              answer: "Два ролика: девяносто и тридцать секунд, шесть и три момента. Титры с именами, музыка на отдельной дорожке ниже голоса. mp4, рендер у вас на машине.",
+              how: "Запись разбирается на фрагменты с расшифровкой, выбираются сильные места, монтаж, титры и звук собираются в композицию и рендерятся локально.",
+            },
+          ],
+        },
         examples: [
           {
             title: "Фотография товара.",
@@ -551,7 +727,7 @@ export const content: Record<Lang, Copy> = {
             },
             {
               title: "Фильм.",
-              text: "Съёмка с телефона и голос, записанный на кухне. Ролик собирается у вас на машине: склейки, титры, плашка с именем клиента, музыка, уходящая под голос, три версии трёх длин для трёх площадок — отрендерено здесь, без загрузки на сервис и без очереди.",
+              text: "Съёмка с телефона и голос, записанный на кухне. Ролик собирается у вас на машине: склейки, титры, плашка с именем клиента, музыка на уровне ниже голоса, три версии трёх длин для трёх площадок — отрендерено здесь, без загрузки на сервис и без очереди.",
             },
           ],
         },
@@ -573,6 +749,9 @@ export const content: Record<Lang, Copy> = {
       "Sistema agéntico de código abierto que se ejecuta en tu propio ordenador: automatizaciones, software, documentos y multimedia. Se instala con un comando.",
     skip: "Ir al contenido",
     languagesLabel: "Idioma",
+    youLabel: "Tú",
+    botLabel: "MahBot",
+    howLabel: "Cómo",
     eyebrow: "Abierto. Gratis.",
     tagline: "Tus propios agentes",
     lede: "Un equipo escalable de empleados digitales para todo lo que necesites.",
@@ -623,6 +802,26 @@ export const content: Record<Lang, Copy> = {
         heading: "Automatizaciones",
         intro:
           "Describe la tarea una vez y di cuándo hay que hacerla. A partir de ahí MahBot la hace por su cuenta y te trae el resultado, no un recordatorio para que lo hagas tú.",
+        exchanges: {
+          title: "Lo que pides, lo que recibes",
+          items: [
+            {
+              request: "De lunes a viernes, a las nueve, quiero la bandeja ya ordenada: lo que importa, lo que puedo saltarme y lo que ya he contestado. Y borradores para las respuestas de siempre.",
+              answer: "A las nueve: de cuarenta a sesenta correos repartidos en tres listas, ocho respuestas de siempre ya enviadas según tu regla, cuatro marcados como «necesita tu decisión».",
+              how: "Según el calendario, el agente se conecta a tu buzón con una herramienta que él mismo escribió para tu proveedor, ordena el correo y prepara los borradores; el envío sigue la regla que acordaste con él.",
+            },
+            {
+              request: "El día uno de cada mes, recoge las facturas de la carpeta, compáralas con el extracto del banco y pon las diferencias en su propio archivo. Y que no se pierda ninguna factura.",
+              answer: "Marzo: treinta y cuatro facturas, treinta y dos cuadran, dos con diferencia de 1.200 y 340. Una factura no era un archivo: apareció escaneada en el correo y se adjuntó.",
+              how: "Una vez al mes el agente lee la carpeta y el extracto, cuadra los importes y busca en el correo lo que falta; las diferencias se listan, no se disimulan.",
+            },
+            {
+              request: "Vigila a tres competidores: precios, productos nuevos, ofertas de empleo. Un resumen corto a la semana de lo que ha cambiado. Si pasa algo serio, avísame en el momento.",
+              answer: "Lunes, nueve: media página de cambios. El jueves escribió aparte: el segundo competidor ha publicado una lista de precios nueva, más baja que la tuya.",
+              how: "Una vez a la semana el agente recorre las webs, las compara con la semana anterior y envía solo lo que de verdad ha cambiado; lo serio sale solo, en el momento.",
+            },
+          ],
+        },
         examples: [
           {
             title: "El informe semanal.",
@@ -674,6 +873,26 @@ export const content: Record<Lang, Copy> = {
         heading: "Software",
         intro:
           "Dale un encargo como se lo darías a un equipo: una web, un script que te ahorra una hora a la semana, un arreglo en algo que ya existe. Divide el trabajo en tickets, se los reparte a agentes especializados y cada resultado se comprueba antes de darlo por terminado.",
+        exchanges: {
+          title: "Lo que pides, lo que recibes",
+          items: [
+            {
+              request: "Lleva el desarrollo de cinco proyectos a la vez: shop-api, billing, admin, mobile-backend e internal-tools. Las tareas las dejo en el tablero. Quiero resultados, no informes.",
+              answer: "Cinco repositorios, cada uno con su tablero y su proceso. En una semana: veintitrés tickets cerrados, cinco en curso. Cada uno con su commit y el registro de quién comprobó qué.",
+              how: "Cinco carpetas de trabajo, cada una con su proceso: análisis, plan, desarrollo, revisión, pruebas. Los tickets no hacen cola unos detrás de otros.",
+            },
+            {
+              request: "El cliente quiere un botón en su cuenta que exporte todos sus pedidos a Excel. Hazlo y súbelo.",
+              answer: "Un botón Exportar en la cuenta, el archivo se arma desde la base, doce mil pedidos salen en tres segundos. Pruebas para lista vacía y para cien mil filas. Commit enviado a tu repositorio.",
+              how: "Un analista lee la petición, un ingeniero escribe el código y las pruebas, revisores y un probador lo comprueban, y al final corren las comprobaciones de tu propio proyecto.",
+            },
+            {
+              request: "Tenemos cuatrocientos archivos que migrar desde el CRM viejo. Pásalos al nuevo, no pierdas nada y demuéstrame que no se ha perdido nada.",
+              answer: "La migración, ejecutada de verdad: cuatrocientos de cuatrocientos registros, doce campos, siete clientes duplicados fusionados y un informe de conciliación que lo demuestra.",
+              how: "El script se escribe, se ejecuta primero sobre la copia y luego sobre la base real; la conciliación es una pasada aparte que tiene que cuadrar para dar el trabajo por terminado.",
+            },
+          ],
+        },
         examples: [
           {
             title: "El script que nunca escribes.",
@@ -721,6 +940,26 @@ export const content: Record<Lang, Copy> = {
         heading: "Documentos",
         intro:
           "Los documentos de los que está hecho tu trabajo: contratos y facturas, informes y presentaciones, hojas de cálculo y formularios. MahBot los lee, rellena tu propia plantilla, edita lo que ya existe y entrega un archivo terminado.",
+        exchanges: {
+          title: "Lo que pides, lo que recibes",
+          items: [
+            {
+              request: "Aquí hay una carpeta con cuarenta contratos de suministro, algunos escaneados. Necesito una tabla: vigencia, renovación automática, penalizaciones y, aparte, dónde las condiciones son peores que las nuestras.",
+              answer: "Cuarenta filas. Seis se renuevan solos, once llevan una penalización por encima de tu estándar y están marcados. Un segundo archivo con la fuente de cada fila: qué contrato, qué página. Tres eran escaneos.",
+              how: "Cada archivo se lee por separado, las condiciones se extraen y se comparan con tu estándar; los escaneos se leen como imágenes.",
+            },
+            {
+              request: "Arma el informe anual: cuatro departamentos, doce meses cada uno, todos en formatos distintos. Con la forma del año pasado.",
+              answer: "Un informe de treinta y cuatro páginas, dieciocho gráficos, una presentación de catorce diapositivas. Tres clientes escritos de tres maneras, unificados en uno. Donde los departamentos no coinciden, las diferencias van en su propia página en lugar de promediarse.",
+              how: "Se leen los cuatro libros y se llevan a una sola estructura, se concilian las cifras y el documento se arma con la forma del año pasado.",
+            },
+            {
+              request: "Tengo doscientos correos de proveedores de todo el año. Necesito saber qué le prometimos a quién y qué sigue abierto.",
+              answer: "Una tabla de doscientas filas: proveedor, qué se prometió, para cuándo, estado. Treinta y una promesas sin correo de cierre, en su propia lista. Cada fila enlaza al correo del que sale.",
+              how: "Los correos se leen con la misma herramienta de correo que él mismo escribió, las promesas y las fechas se extraen y cada afirmación conserva el enlace a su fuente.",
+            },
+          ],
+        },
         examples: [
           {
             title: "Tu plantilla, rellenada.",
@@ -768,6 +1007,26 @@ export const content: Record<Lang, Copy> = {
         heading: "Multimedia",
         intro:
           "Fotos de producto, publicaciones, piezas, clips. MahBot retoca y cambia de tamaño lo que ya tienes, crea imágenes nuevas a partir de una descripción y monta vídeo.",
+        exchanges: {
+          title: "Lo que pides, lo que recibes",
+          items: [
+            {
+              request: "Cuatrocientas fotos de producto, hechas en momentos distintos y sobre fondos distintos. Quiero un solo aspecto: fondo blanco, el mismo encuadre, 1200×1200. Y que las fotos nuevas salgan igual.",
+              answer: "Cuatrocientas fotos: trescientas noventa y siete llevadas a un mismo aspecto, tres descartadas porque el producto está cortado por el borde. Las nuevas las dejas en la carpeta de entrada y corre la misma cadena.",
+              how: "Una cadena de operaciones se aplica a toda la carpeta; el resultado va a una carpeta nueva y los originales no se tocan.",
+            },
+            {
+              request: "Necesito un kit de lanzamiento: banner de 1200×628, cuadrado para redes, historia y portada para el artículo. Un solo estilo, fondo oscuro, producto a la derecha.",
+              answer: "Doce archivos en cuatro tamaños, un solo estilo. Tres variantes por tamaño, para que haya de dónde elegir. Fuentes en la carpeta.",
+              how: "Las variantes se generan a partir de la descripción, se quedan las que cumplen la composición del brief y se entregan como un solo juego.",
+            },
+            {
+              request: "Aquí está la grabación de un webinar de cuarenta minutos. Necesito un clip de noventa segundos: los mejores momentos, rótulos con los nombres de los ponentes, música por debajo de la voz, y una versión de treinta segundos para historias.",
+              answer: "Dos clips, de noventa y de treinta segundos, con seis y tres momentos. Rótulos con nombres, música en su propia pista por debajo de la voz. mp4, renderizado en tu máquina.",
+              how: "La grabación se parte en fragmentos con transcripción, se eligen los momentos fuertes, el montaje, los rótulos y el audio se componen y se renderizan en local.",
+            },
+          ],
+        },
         examples: [
           {
             title: "La foto de producto.",
@@ -803,7 +1062,7 @@ export const content: Record<Lang, Copy> = {
             },
             {
               title: "La película.",
-              text: "Metraje de un móvil y una voz grabada en una cocina. El clip se monta en tu propia máquina: los cortes, los títulos, el rótulo con el nombre del cliente, la música bajando bajo la voz, tres versiones de tres duraciones para tres sitios, renderizadas aquí, sin subir nada y sin colas.",
+              text: "Metraje de un móvil y una voz grabada en una cocina. El clip se monta en tu propia máquina: los cortes, los títulos, el rótulo con el nombre del cliente, la música por debajo de la voz, tres versiones de tres duraciones para tres sitios, renderizadas aquí, sin subir nada y sin colas.",
             },
           ],
         },

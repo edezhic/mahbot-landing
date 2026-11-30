@@ -7,6 +7,7 @@ import {
   content,
   type Block,
   type Copy,
+  type Exchange,
   type Lang,
   type Page,
 } from "./content";
@@ -101,6 +102,19 @@ const card = (lang: Lang, { title, body, page, more, moreLabel }: Block) =>
   `<article class="card"><h3>${title}</h3><p>${body}</p><p class="links"><a href="/${lang}/${page}/" aria-label="${moreLabel}">${more}</a></p></article>`;
 
 /**
+ * One exchange in the product's own conversation: the visitor's words on the left, MahBot's on the
+ * right — the inverse of the usual messaging convention. Left and right mean nothing to a screen
+ * reader, so each bubble opens with a hidden label naming who is speaking; the role mark above an
+ * answer is drawn by the stylesheet and says nothing.
+ */
+const exchange = (c: Copy, { request, answer, how }: Exchange) =>
+  `<article class="exchange">
+        <p class="bubble request"><span class="visually-hidden">${c.youLabel}</span> ${request}</p>
+        <p class="bubble answer"><span class="visually-hidden">${c.botLabel}</span> ${answer}</p>
+        <p class="how"><span class="how-label">${c.howLabel}</span> ${how}</p>
+      </article>`;
+
+/**
  * One complete page, the only source of both the served and the built HTML. The stylesheet travels
  * inside the document, so the page itself is one request; the icons are separate files the browser
  * fetches for its own chrome. The canonical names the language address, which is what the entry
@@ -161,14 +175,17 @@ ${footer(c, release)}
 }
 
 /**
- * A capability page: the capability's name, its introduction, the worked examples, the integrations
- * block where the capability has one, the hard cases, and the landing page's own closing call to
- * action. It carries no install command, so nothing on it follows the visitor's browser.
+ * A capability page: the capability's name, its introduction, the request → result exchanges, the
+ * worked examples, the integrations block where the capability has one, the hard cases, and the
+ * landing page's own closing call to action. It carries no install command, so nothing on it follows
+ * the visitor's browser.
  */
 export function renderCapability(lang: Lang, page: Page, release: Release | null): string {
   const c = content[lang];
-  const { title, description, heading, intro, examples, integrations, hardCases } = c.pages[page];
+  const { title, description, heading, intro, exchanges, examples, integrations, hardCases } =
+    c.pages[page];
 
+  const asked = exchanges.items.map((item) => exchange(c, item)).join("\n      ");
   const worked = examples
     .map(({ title, text }) => `<article class="card"><h2>${title}</h2><p>${text}</p></article>`)
     .join("\n      ");
@@ -198,6 +215,12 @@ ${head({ title, description, locale: c.locale }, lang, `/${lang}/${page}/`)}
     <h1>${heading}</h1>
     <p class="lede">${intro}</p>
     ${picker(c, lang, `/${page}`)}
+  </section>
+  <section class="section">
+    <h2>${exchanges.title}</h2>
+    <div class="exchanges">
+      ${asked}
+    </div>
   </section>
   <section class="section">
     <div class="cards examples">

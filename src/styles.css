@@ -328,6 +328,72 @@ a {
   margin-top: 0.75rem;
 }
 
+/* -------------------------------------------------------------- exchanges */
+
+/* The product's own conversation, in its own polarity: the visitor's request on the left, MahBot's
+   answer on the right. A bubble is capped at three quarters of the content column — the column the
+   cards fill — and takes all of it on a phone. The ink is the product's; its own bubble greys would
+   vanish on this near-black page, so the two fills stand in, the request the lighter of the two. */
+.exchanges {
+  display: grid;
+  /* Far wider than the 8px inside an exchange, so three examples never read as one thread. */
+  gap: 2.5rem;
+}
+
+.bubble {
+  max-width: 75%;
+  margin: 0;
+  padding: 10px;
+  border-radius: 8px;
+  color: #cecdc3;
+  font: 400 0.95rem / 1.55 var(--mono);
+}
+
+.bubble.request {
+  background: #22252c;
+}
+
+.bubble.answer {
+  margin-top: 8px;
+  margin-left: auto;
+  background: #12141a;
+}
+
+/* The mark the product puts above an answer: drawn here, so no element, no image and no request. It is
+   decoration — the bubble's hidden label is what says who is speaking. */
+.bubble.answer::before {
+  content: "";
+  display: block;
+  width: 12px;
+  height: 12px;
+  margin-bottom: 6px;
+  border-radius: 3px;
+  background: #3aa99f;
+}
+
+/* How the answer was reached: under the exchange, quieter, inside the prose measure. */
+.how {
+  max-width: min(75%, 42rem);
+  margin: 0.85rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.how-label {
+  margin-right: 0.3rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+/* A phone has no spare quarter: the bubble takes the column's whole width. */
+@media (max-width: 40rem) {
+  .bubble,
+  .how {
+    max-width: none;
+  }
+}
+
 /* --------------------------------------------------------------- install */
 
 .commands {
