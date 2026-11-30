@@ -55,8 +55,30 @@ entry=$(request -L "${https[@]}" "$base/") || fail "$base/ did not answer"
 case $entry in *'<html lang="en"'*) ;; *) fail "the entry did not reach the English page" ;; esac
 case $entry in *MahBot*) ;; *) fail "the entry did not name MahBot" ;; esac
 
+# The language cookie is a session preference written only by a pick in the switcher. A page view
+# must never set it, and over HTTPS the pick must be Secure.
+headers_of() { request -o /dev/null -D - "$@" | tr -d '\r'; }
+set_cookie_of() { headers_of "$@" | grep -i '^set-cookie:' || true; }
+
+for lang in en ru es; do
+  [ -z "$(set_cookie_of "${https[@]}" "$base/$lang/")" ] || fail "$base/$lang/ set a cookie on a plain visit"
+done
+[ -z "$(set_cookie_of "${https[@]}" "$base/")" ] || fail "$base/ set a cookie on a plain visit"
+
+# The entry answers by the cookie and by the browser's preferences, so a cache in front must be told.
+entry_vary=$(request -o /dev/null -w '%header{vary}' "${https[@]}" "$base/")
+case $entry_vary in *Cookie*) ;; *) fail "$base/ did not declare Vary: Cookie, got '$entry_vary'" ;; esac
+
+pick=$(request -o /dev/null -w '%{http_code} %{redirect_url} %header{cache-control}' "${https[@]}" "$base/ru/?lang=ru")
+[ "$pick" = "302 $base/ru/ no-store" ] || fail "a pick in the switcher answered '$pick'"
+
+# The whole header is asserted: the four attributes, no expiry, and nothing else.
+cookie=$(set_cookie_of "${https[@]}" "$base/ru/?lang=ru")
+[ "${cookie#*: }" = "lang-choice=ru; Path=/; Secure; HttpOnly; SameSite=Lax" ] ||
+  fail "a pick wrote '$cookie', not the session cookie with Path=/, Secure, HttpOnly and SameSite=Lax"
+
 # www lands on the encrypted apex from both schemes; the proxy issues one certificate per hostname.
 expect_redirect "http://www.$SITE_DOMAIN/en/?probe=1" "$target" --resolve "www.$SITE_DOMAIN:80:$DEPLOY_HOST"
 expect_redirect "https://www.$SITE_DOMAIN/en/?probe=1" "$target" --resolve "www.$SITE_DOMAIN:443:$DEPLOY_HOST"
 
-echo "verify: http://$SITE_DOMAIN redirects permanently to https://$SITE_DOMAIN, which serves the page with a valid certificate"
+echo "verify: http://$SITE_DOMAIN redirects permanently to https://$SITE_DOMAIN, which serves the page with a valid certificate and records a language only on a pick"

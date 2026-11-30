@@ -41,6 +41,49 @@ curl -fsS -o /dev/null --max-time 2 "http://127.0.0.1:$port/en/" || {
 entry=$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "http://127.0.0.1:$port/")
 [ "$entry" = "302 http://127.0.0.1:$port/en/" ] || fail "/ answered $entry"
 
+# The language cookie is a session preference written only by a pick in the switcher: a page view
+# must never set it, and a stored pick must not override an address the visitor asked for.
+set_cookie() { curl -sS -o /dev/null -D - "$@" | tr -d '\r' | grep -i '^set-cookie:' || true; }
+entry_of() { curl -sS -o /dev/null -w '%{redirect_url}' "$@"; }
+
+for lang in en ru es; do
+  [ -z "$(set_cookie "http://127.0.0.1:$port/$lang/")" ] || fail "/$lang/ set a cookie on a plain visit"
+done
+[ -z "$(set_cookie "http://127.0.0.1:$port/")" ] || fail "/ set a cookie on a plain visit"
+
+picked=$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url} %header{cache-control}' "http://127.0.0.1:$port/ru/?lang=ru")
+[ "$picked" = "302 http://127.0.0.1:$port/ru/ no-store" ] || fail "a pick answered '$picked'"
+
+cookie=$(set_cookie "http://127.0.0.1:$port/ru/?lang=ru")
+[ "${cookie#*: }" = "lang-choice=ru; Path=/; Secure; HttpOnly; SameSite=Lax" ] ||
+  fail "a pick wrote '$cookie', not the session cookie with Path=/, Secure, HttpOnly and SameSite=Lax"
+
+[ "$(entry_of -H 'Cookie: lang-choice=ru' "http://127.0.0.1:$port/")" = "http://127.0.0.1:$port/ru/" ] ||
+  fail "the entry ignored the stored pick"
+[ "$(entry_of -H 'Cookie: lang-choice=ru' -H 'Accept-Language: es' "http://127.0.0.1:$port/")" = "http://127.0.0.1:$port/ru/" ] ||
+  fail "the browser's language beat the stored pick"
+[ "$(entry_of -H 'Cookie: lang=ru' -H 'Accept-Language: es' "http://127.0.0.1:$port/")" = "http://127.0.0.1:$port/es/" ] ||
+  fail "a lang cookie from an older version still chose the language"
+[ "$(entry_of -H 'Accept-Language: ru-RU,ru;q=0.9' "http://127.0.0.1:$port/")" = "http://127.0.0.1:$port/ru/" ] ||
+  fail "the entry ignored the browser's language"
+[ "$(entry_of -H 'Accept-Language:' "http://127.0.0.1:$port/")" = "http://127.0.0.1:$port/en/" ] ||
+  fail "the entry did not fall back to English"
+
+# An explicit address wins over a stored pick, and a marker naming another language moves nobody.
+body=$(curl -fsS -H 'Cookie: lang-choice=es' "http://127.0.0.1:$port/ru/?lang=es") ||
+  fail "/ru/ with a stored es pick did not answer"
+case $body in *'<html lang="ru"'*) ;; *) fail "a stored pick or a mismatched marker left /ru/" ;; esac
+[ -z "$(set_cookie -H 'Cookie: lang-choice=es' "http://127.0.0.1:$port/ru/?lang=es")" ] ||
+  fail "a mismatched marker wrote a cookie"
+
+landed=$(curl -fsS -L "http://127.0.0.1:$port/ru/?lang=ru") || fail "a pick did not land on a page"
+case $landed in *'<html lang="ru"'*) ;; *) fail "a pick did not land on the Russian page" ;; esac
+
+entry_vary=$(curl -sS -o /dev/null -w '%header{vary}' "http://127.0.0.1:$port/")
+for header in Cookie Accept-Language; do
+  case $entry_vary in *"$header"*) ;; *) fail "/ did not declare Vary: $header, got '$entry_vary'" ;; esac
+done
+
 for lang in en ru es; do
   body=$(curl -fsS "http://127.0.0.1:$port/$lang/") || fail "/$lang/ did not answer"
   case $body in *"<html lang=\"$lang\""*) ;; *) fail "/$lang/ did not carry lang=$lang" ;; esac
@@ -92,4 +135,4 @@ case $css in "200 text/css"*) ;; *) fail "/styles.css answered $css" ;; esac
 missing=$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/no-such-page")
 [ "$missing" = "404" ] || fail "a missing path answered $missing"
 
-echo "the compiled artifact served /, /en/, /ru/, /es/ and /styles.css, and chose the install command by user agent"
+echo "the compiled artifact served /, /en/, /ru/, /es/ and /styles.css, chose the install command by user agent, and wrote the language cookie only on a pick"

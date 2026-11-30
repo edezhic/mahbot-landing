@@ -24,20 +24,28 @@ the project has no dependencies, so a fresh clone needs nothing installed first.
 
 | Address | What it is |
 | --- | --- |
-| `/` | The entry: sends the visitor to their language — the remembered choice, then `Accept-Language`, then English. |
+| `/` | The entry: sends the visitor to their language — the pick made in the switcher, then `Accept-Language`, then English. |
 | `/en/`, `/ru/`, `/es/` | The complete page in each language. Never redirected. |
 
-A language choice is remembered in one cookie that holds the language code and nothing else. The switcher is
-the browser's own disclosure: a compact control in the top-right corner showing the current language's
-two-letter code, which opens to list the three languages as plain links. The page carries no JavaScript.
+The switcher is the browser's own disclosure: a compact control in the top-right corner showing the current
+language's two-letter code, which opens to list the three languages as plain links. The page carries no
+JavaScript, so a pick is an ordinary link to `/{lang}/?lang={lang}` that lands on that language's page.
+
+A pick records the language in one cookie, `lang-choice`, that holds the language code and nothing else.
+Only a pick writes it, never a page view, and it has no expiry of its own: the browser decides how long it
+keeps it, usually until the session ends. It carries `Path=/`, `HttpOnly`, `SameSite=Lax` and `Secure` — the
+site is HTTPS only. It is a functional interface preference, which is why it needs no consent; the session
+lifetime is a separate decision. The stored pick is read at `/` alone, so an explicit `/ru/` address always
+wins, and the `lang` cookie older versions wrote on every page view is not read at all.
 
 The install block follows the request's `User-Agent`: a Windows client gets the PowerShell command, a desktop
 macOS or Linux client the shell command, and everyone else — phones, tablets, robots, a missing or unrecognised
 agent — both. Page responses carry `Vary: User-Agent`, so a cache never hands one client another's command.
 
-Served by any plain static file server, `dist/` is a complete site: `/` shows the English page and every
-language stays reachable through the switcher. Plain files cannot pick a command, so `dist/` always carries
-both.
+Served by any plain static file server, `dist/` is a complete site: `/` shows the English page, every
+language stays reachable through the switcher, and a pick simply opens that language's page — plain files
+ignore the marker and cannot record a choice. Plain files cannot pick a command either, so `dist/` always
+carries both.
 
 ## Deploy
 
@@ -48,7 +56,8 @@ only** checked compiles and smoke-tests the artifact and touches nothing else.
 The build pins Bun 1.4.5 and runs `bun build --compile --target=bun-linux-x64-baseline` directly — never
 `bun start`, which would also start a server. The baseline target does not require AVX2, and the binary needs
 no language runtime; autoloading of `.env` and `bunfig.toml` is disabled, so only the unit's environment
-configures it. Every run smoke-tests `/en/`, `/ru/` and `/es/` from the compiled artifact.
+configures it. Every run smoke-tests `/en/`, `/ru/` and `/es/` from the compiled artifact, and checks that a
+page view writes no cookie while a pick in the switcher writes one, for the session only.
 
 Build and smoke always run. Server steps run only when the deployment credentials are present: with none, the
 run ends green and the summary says the deploy was skipped. A partial set fails the run and names the missing
@@ -106,9 +115,10 @@ starting from a broken state.
 
 After the switch the workflow checks the public address from the runner: that HTTP redirects permanently to
 HTTPS with the path and query intact, that the page and its stylesheet are served over the encrypted address
-in all three languages, and that `www` lands on the encrypted apex. A failed check turns the run red and puts
-back the release that was serving before the run; a first install that never served is removed instead. The
-summary names the release that is serving after a rollback, and says plainly when a rollback could not
+in all three languages, that `www` lands on the encrypted apex, and that the language cookie is written only
+by a pick in the switcher — `Secure`, and absent from every page view. A failed check turns the run red and
+puts back the release that was serving before the run; a first install that never served is removed instead.
+The summary names the release that is serving after a rollback, and says plainly when a rollback could not
 complete and the site may be down.
 
 ### First deploy
@@ -119,8 +129,9 @@ green only once the certificates exist for both names, so a domain whose DNS doe
 yet shows up as a red deploy that says TLS is the reason. To exercise the no-credentials path, run the
 workflow in a fork without secrets: build and smoke run, the deploy is skipped, and the run is green.
 
-The local tunnel is a preview only: it serves `dist/` as static files, so its `/` is the English page, while
-production `/` redirects to the visitor's language. That difference is expected.
+The local tunnel is a preview only. Run with the site's own command it answers as production does; served as
+plain `dist/` files its `/` is the English page and a pick records nothing, while production `/` redirects
+to the visitor's language. That difference is expected.
 
 ## Content
 

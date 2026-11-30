@@ -22,10 +22,11 @@ const card = ({ title, body }: Block) =>
 const command = (label: string, line: string, primary: boolean) =>
   `<div class="command${primary ? " primary" : ""}"><p class="command-label">${label}</p><div class="command-scroll"><pre tabindex="0"><code>${line}</code></pre></div></div>`;
 
+/** A pick, not a visit: the marker is what tells the server to record the choice; plain files ignore it. */
 const switchLink = (lang: Lang, current: Lang) => {
   const { languageName } = content[lang];
   const currentAttr = lang === current ? ' aria-current="page"' : "";
-  return `<a href="/${lang}/" hreflang="${lang}" lang="${lang}"${currentAttr}>${languageName}</a>`;
+  return `<a href="/${lang}/?lang=${lang}" hreflang="${lang}" lang="${lang}"${currentAttr}>${languageName}</a>`;
 };
 
 /** Drawn in the page: the mark costs no image file and no request. */
