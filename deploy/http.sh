@@ -1,6 +1,9 @@
 # Shared HTTP assertion helpers, sourced by deploy/smoke.sh, deploy/verify.sh and deploy/dist.sh.
 # Each sourcing script defines its own fail(), which the helpers call, resolved at call time.
 
+# The repository this file belongs to: the script guard compares a page with its one source.
+guard_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+
 request() { curl --silent --show-error --max-time 30 "$@"; }
 
 # A header value, or the empty string when the header is absent. A request that never answered
@@ -106,13 +109,14 @@ expect_png() { # <label> <file> <size> <colour type>
   [ "$actual" = "$color" ] || fail "$label has PNG colour type $actual, not $color"
 }
 
-# The page itself is one request: the styles travel inside it, and the canonical names its own
-# address. The icons are separate files the browser fetches for its own chrome, and a content image,
-# a font or a script would each be another request, so none is allowed.
-expect_self_contained() { # <label> <body> [<canonical path>, default /en/]
-  local label=$1 body=$2 path=${3:-/en/}
-  # A script, a content image, a font or an embed would each be another request.
-  local external='<(script|img|iframe|video|audio|picture|source|embed|object)\b|srcset|@font-face|@import|rel="preload"|fonts\.(googleapis|gstatic)'
+# The page itself is one request: the styles and the site's one script travel inside it, and the
+# canonical names its own address. The icons are separate files the browser fetches for its own
+# chrome. The landing pages carry the script, inlined; the capability pages carry none. Any other
+# script, a content image, a font or an embed would each be another request, so none is allowed.
+expect_self_contained() { # <label> <body> [<canonical path>, default /en/] [<scripts>, default 1]
+  local label=$1 body=$2 path=${3:-/en/} scripts=${4:-1}
+  # A content image, a font or an embed would each be another request.
+  local external='<(img|iframe|video|audio|picture|source|embed|object)\b|srcset|@font-face|@import|rel="preload"|fonts\.(googleapis|gstatic)'
   case $body in *'<style>'*) ;; *) fail "$label does not inline its styles" ;; esac
   case $body in
     *"<link rel=\"canonical\" href=\"$path\">"*) ;;
@@ -120,8 +124,38 @@ expect_self_contained() { # <label> <body> [<canonical path>, default /en/]
   esac
   case $body in *'<link rel="stylesheet"'*) fail "$label still requests a stylesheet" ;; esac
   if grep -qiE "$external" <<<"$body"; then
-    fail "$label carries a script, an image, a font or an embed"
+    fail "$label carries an image, a font or an embed"
   fi
+  # Nothing in the markup may act on its own: no handler attribute, no javascript: URL. A tag is
+  # flattened first, because an attribute may follow a newline or a slash as well as a space.
+  if tr '\n' ' ' <<<"$body" | grep -qiE '<[^>]+[[:space:]/]on[a-z]+[[:space:]]*='; then
+    fail "$label carries an inline event handler"
+  fi
+  if grep -qi 'javascript:' <<<"$body"; then
+    fail "$label carries a javascript: URL"
+  fi
+  expect_copy_script "$label" "$body" "$scripts"
+}
+
+# The site's one script, byte for byte: src/copy.js is its only source, and src/site.ts inlines it
+# into the landing pages. A second script, a script carrying a source or any other script fails here.
+expect_copy_script() { # <label> <body> <expected count>
+  local label=$1 body=$2 expected=$3 count got want attribute
+  count=$(grep -oi '<script' <<<"$body" | wc -l | tr -d ' ' || true)
+  [ "$count" -eq "$expected" ] || fail "$label carries the wrong number of scripts: $count, not $expected"
+  [ "$count" -gt 0 ] || return 0
+  case $body in
+    *'<script>'*'</script>'*) ;;
+    *) fail "$label's script is not one plain inline <script> element" ;;
+  esac
+  # The script takes its words from the page: without them it renders no control.
+  for attribute in data-copy-label data-copy-done data-copy-error; do
+    case $body in *"$attribute=\""*) ;; *) fail "$label carries no $attribute" ;; esac
+  done
+  got=$(printf '%s\n' "$body" | sed -n '/<script>/,/<\/script>/p' | sed -e '1s/^.*<script>//' -e '$s/<\/script>.*$//')
+  want=$(<"$guard_root/src/copy.js")
+  [ -n "$want" ] || fail "src/copy.js is empty"
+  [ "$got" = "$want" ] || fail "$label carries a script that is not src/copy.js"
 }
 
 # One declared tab icon and one Apple touch icon, both root-absolute. The multi-size ICO answers at the
@@ -148,7 +182,7 @@ expect_capability_page() { # <base> <language/slug> [curl args...]
   shift 2
   body=$(request --fail "$@" "$base/$address/") || fail "/$address/ did not answer"
   case $body in *"<html lang=\"$lang\""*) ;; *) fail "/$address/ did not carry lang=$lang" ;; esac
-  expect_self_contained "/$address/" "$body" "/$address/"
+  expect_self_contained "/$address/" "$body" "/$address/" 0
   expect_icons_declared "/$address/" "$body"
   location=$(header_of location "$@" "$base/$address") || fail "/$address did not answer"
   [ -z "$location" ] || fail "/$address redirected to '$location'; both forms must answer the page"

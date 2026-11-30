@@ -32,11 +32,17 @@ for page in dist/index.html dist/en/index.html dist/ru/index.html dist/es/index.
   case $body in *'<footer'*) fail "$page still has a footer" ;; esac
   case $body in *'MIT OR Apache-2.0'*) fail "$page still mentions the licence" ;; esac
 done
+# The landing pages are one request each: styles and the one copy script travel inside them.
+expect_self_contained 'dist/index.html' "$(<dist/index.html)" /en/
+for lang in en ru es; do
+  expect_self_contained "dist/$lang/index.html" "$(<"dist/$lang/index.html")" "/$lang/"
+done
 for address in "${pages[@]}"; do
   page="dist/$address/index.html"
   [ -f "$page" ] || fail "$page is missing"
   body=$(<"$page")
   expect_icons_declared "$page" "$body"
+  expect_self_contained "$page" "$body" "/$address/" 0
   case $body in *'<footer'*) fail "$page still has a footer" ;; esac
   case $body in *'MIT OR Apache-2.0'*) fail "$page still mentions the licence" ;; esac
 done

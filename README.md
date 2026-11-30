@@ -37,10 +37,10 @@ The switcher is the browser's own disclosure: a compact control at the top-right
 first block, with no band above it — showing the current language's two-letter code, which opens to list the
 three languages as plain links. Its mirror in the top-left corner holds the repository's mark and, beside
 it, the newest release: the page's first links, ahead of the heading, and the same size and treatment as the
-switcher. The pair never wraps and never meets the switcher, down to 375 px. The page carries no JavaScript,
-so a pick is an ordinary link to `/{lang}/?lang={lang}` that lands on that language's page. On a capability
-page the same link names the page as well — `/{lang}/automations/?lang={lang}` — so a pick stays where the
-visitor was, in the language it names.
+switcher. The pair never wraps and never meets the switcher, down to 375 px. A pick is an ordinary link to
+`/{lang}/?lang={lang}` that lands on that language's page; the page's one script serves only the copy control
+on the install commands. On a capability page the same link names the page as well —
+`/{lang}/automations/?lang={lang}` — so a pick stays where the visitor was, in the language it names.
 
 A pick records the language in one cookie, `lang-choice`, that holds the language code and nothing else.
 Only a pick writes it, never a page view, and it has no expiry of its own: the browser decides how long it
@@ -57,9 +57,10 @@ Served by any plain static file server, `dist/` is the whole site but one thing:
 every language stays reachable through the switcher, the twelve capability pages answer at their slashed
 addresses, and a pick simply opens that language's page — plain files ignore the marker and cannot record a
 choice. Plain files cannot pick a command either, so `dist/` always carries both, and each page's styles and
-copy travel inside it; only the icons are separate files. What plain files cannot carry is the newest
-release: that is the running server's knowledge, so `dist/` pages show the repository mark alone. Only the
-binary chooses a language at `/`, compresses, validates and names a release; that divergence is deliberate.
+copy travel inside it, with the landing pages carrying their one script inside it too; only the icons are
+separate files. What plain files cannot carry is the newest release: that is the running server's knowledge,
+so `dist/` pages show the repository mark alone. Only the binary chooses a language at `/`, compresses,
+validates and names a release; that divergence is deliberate.
 
 ## Icons
 
@@ -89,10 +90,29 @@ spare a repeat visit and short enough that new artwork does not stay invisible f
 ## Delivery
 
 Every page is one request: the styles travel inside the document, stripped of the comments that document
-them in the source. The icon files are separate: the browser fetches an icon for its own chrome, not as
-part of the page. The GitHub mark in the top-left corner is drawn in the page, so it costs no file and no
-request. The server keeps `/styles.css` answering, so a page left in a browser's cache from before the
-change is not rendered unstyled.
+them in the source, and the landing pages carry their one script inside it too. The icon files are separate:
+the browser fetches an icon for its own chrome, not as part of the page. The GitHub mark in the top-left
+corner is drawn in the page, so it costs no file and no request. The server keeps `/styles.css` answering, so
+a page left in a browser's cache from before the change is not rendered unstyled.
+
+The landing page's one script is the copy control on the install commands. It adds a button to each command
+panel, so the control is absent from the markup until the script runs; with scripting off the commands are
+read and selected by hand as before, and nothing else on the page gains behaviour. A click on the button, or
+anywhere on the panel, puts the exact command on the clipboard — the whole line even when the panel clips it
+— and the button shows a tick for two seconds, or a cross when the browser refused the write; the label is
+never replaced and no word appears on screen. The button is a real control in the tab order, takes the page's
+focus ring and is named after the command it copies, and the result is announced through a polite status
+region without moving focus. The script carries no words of its own: the three invisible strings arrive in
+the page's `data-copy-*` attributes, so one copy of the file serves every language and every install variant.
+The clipboard API exists only in a secure context, which production is; a copy served over plain HTTP shows
+the failure state rather than a fallback (a browser treats localhost as secure, so the local preview copies
+too). The capability pages carry no script.
+
+`src/copy.js` is the script's only source: `src/site.ts` inlines it into the landing pages, and the deploy's
+guard accepts one script per page only when it is this file, and none on the capability pages. A second
+script or a script with a source fails the deploy, as do an `on…=` handler and a `javascript:` URL; the
+guard still refuses images, fonts, imports, preloads, frames and media, and runs on the served pages and on
+the static build alike.
 
 The top-left corner names the product's newest published release, fetched by the running site and never by
 the visitor's browser. One request every five minutes goes to GitHub's newest-release endpoint, which skips
@@ -194,15 +214,15 @@ re-attempts issuance instead of starting from a broken state.
 
 After the switch the workflow checks the public address from the runner: that HTTP redirects permanently to
 HTTPS with the path and query intact, that the entry answers with the page itself and in the visitor's
-language rather than with a redirect, that the page is one request and arrives compressed, validated and
-confirmable, that each of the twelve capability pages answers in its own language, names its own address as
-the canonical one, carries no script, content image or font, varies by encoding alone and is confirmable,
-that the icons answer with their own types and the vendored bytes, that HSTS is on both names over HTTPS and
-on neither over plain HTTP, that `www` lands on the encrypted apex, and that the language cookie is written
-only by a pick in the switcher — `Secure`, and absent from every page view. A failed check turns the run red
-and puts back the release that was serving before the run; a first install that never served is removed
-instead. The summary names the release that is serving after a rollback, and says plainly when a rollback
-could not complete and the site may be down.
+language rather than with a redirect, that the page is one request — its styles and its one copy script
+inside it — and arrives compressed, validated and confirmable, that each of the twelve capability pages
+answers in its own language, names its own address as the canonical one, carries no script, content image or
+font, varies by encoding alone and is confirmable, that the icons answer with their own types and the
+vendored bytes, that HSTS is on both names over HTTPS and on neither over plain HTTP, that `www` lands on the
+encrypted apex, and that the language cookie is written only by a pick in the switcher — `Secure`, and absent
+from every page view. A failed check turns the run red and puts back the release that was serving before the
+run; a first install that never served is removed instead. The summary names the release that is serving
+after a rollback, and says plainly when a rollback could not complete and the site may be down.
 
 A rollback restores the release, not the proxy: the Caddyfile written by the run that failed stays in place,
 so HSTS and the site's own compression outlive it. That is deliberate — the proxy configuration is not part of

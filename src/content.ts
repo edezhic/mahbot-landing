@@ -64,6 +64,10 @@ export type Copy = {
   getLede: string;
   unixLabel: string;
   winLabel: string;
+  /** The copy control's words, never shown: its accessible name's prefix and what it announces. */
+  copyLabel: string;
+  copyDone: string;
+  copyError: string;
   /** The repository mark's accessible name: the mark itself says nothing to a screen reader. */
   repositoryLabel: string;
   /** The version's accessible name: the visible text is the version alone, which says little. */
@@ -402,6 +406,9 @@ export const content: Record<Lang, Copy> = {
     getLede: "One line in your terminal installs the program.",
     unixLabel: "macOS and Linux",
     winLabel: "Windows (PowerShell)",
+    copyLabel: "Copy the command:",
+    copyDone: "Copied",
+    copyError: "Could not copy. Select the command and copy it by hand.",
     repositoryLabel: "Repository",
     releaseLabel: (version) => `MahBot ${version} — latest release on GitHub`,
   },
@@ -736,6 +743,9 @@ export const content: Record<Lang, Copy> = {
     getLede: "Одна строка в терминале — и программа установлена.",
     unixLabel: "macOS и Linux",
     winLabel: "Windows (PowerShell)",
+    copyLabel: "Скопировать команду:",
+    copyDone: "Скопировано",
+    copyError: "Не удалось скопировать. Выделите команду и скопируйте вручную.",
     repositoryLabel: "Репозиторий",
     releaseLabel: (version) => `MahBot ${version} — последний релиз на GitHub`,
   },
@@ -1070,6 +1080,9 @@ export const content: Record<Lang, Copy> = {
     getLede: "Una línea en tu terminal instala el programa.",
     unixLabel: "macOS y Linux",
     winLabel: "Windows (PowerShell)",
+    copyLabel: "Copiar el comando:",
+    copyDone: "Copiado",
+    copyError: "No se pudo copiar. Selecciona el comando y cópialo a mano.",
     repositoryLabel: "Repositorio",
     releaseLabel: (version) => `MahBot ${version} — última versión en GitHub`,
   },

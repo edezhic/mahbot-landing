@@ -1,4 +1,5 @@
 import styles from "./styles.css" with { type: "text" };
+import copyScript from "./copy.js" with { type: "text" };
 import {
   LANGS,
   REPOSITORY,
@@ -20,6 +21,7 @@ export const STYLES = styles.replace(/\/\*[\s\S]*?\*\//g, "");
 export const INSTALLS = ["unix", "windows", "both"] as const;
 export type Install = (typeof INSTALLS)[number];
 
+/** One install command: the panel is the click target, and the script adds the copy button to its label row. */
 const command = (label: string, line: string, primary: boolean) =>
   `<div class="command${primary ? " primary" : ""}"><p class="command-label">${label}</p><div class="command-scroll"><pre tabindex="0"><code>${line}</code></pre></div></div>`;
 
@@ -114,11 +116,11 @@ const exchange = (c: Copy, { request, answer, how }: Exchange) =>
       </article>`;
 
 /**
- * One complete page, the only source of both the served and the built HTML. The stylesheet travels
- * inside the document, so the page itself is one request; the icons are separate files the browser
- * fetches for its own chrome. The canonical names the language address, which is what the entry
- * address serves without redirecting to it. `release` is the version the top-left corner names, or
- * null when the site has none to name.
+ * One complete page, the only source of both the served and the built HTML. The stylesheet and the
+ * copy script travel inside the document, so the page itself is one request; the icons are separate
+ * files the browser fetches for its own chrome. The canonical names the language address, which is
+ * what the entry address serves without redirecting to it. `release` is the version the top-left
+ * corner names, or null when the site has none to name.
  */
 export function renderPage(lang: Lang, install: Install, release: Release | null): string {
   const c = content[lang];
@@ -134,7 +136,7 @@ export function renderPage(lang: Lang, install: Install, release: Release | null
 <head>
 ${head(c, lang, `/${lang}/`)}
 </head>
-<body>
+<body data-copy-label="${escape(c.copyLabel)}" data-copy-done="${escape(c.copyDone)}" data-copy-error="${escape(c.copyError)}">
 <a class="skip-link" href="#main">${c.skip}</a>
 ${marks(c, release)}
 <main id="main">
@@ -168,6 +170,7 @@ ${marks(c, release)}
     </div>
   </section>
 </main>
+<script>${copyScript}</script>
 </body>
 </html>
 `;

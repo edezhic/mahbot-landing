@@ -144,7 +144,8 @@ expect_entry_lang ru -H 'Cookie: lang-choice=ru' -H 'Accept-Language: es'
 expect_entry_lang es -H 'Cookie: lang=ru' -H 'Accept-Language: es'
 expect_entry_lang en -H 'Accept-Language:'
 
-# The page itself is one request: the styles travel inside it, and the canonical names its language address.
+# The page itself is one request: the styles and the copy script travel inside it, and the canonical
+# names its language address.
 expect_self_contained 'the entry page' "$body"
 
 # The icons are declared once per page and are separate files, so the page's own request is unchanged.

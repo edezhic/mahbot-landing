@@ -104,7 +104,8 @@ stored_ru=$(request --fail "${https[@]}" -H 'Cookie: lang-choice=ru' -H 'Accept-
   fail "$base/ did not answer for a stored pick"
 case $stored_ru in *'<html lang="ru"'*) ;; *) fail "a stored ru pick lost to Accept-Language: es" ;; esac
 
-# The page itself is one request: the styles travel inside it, and the canonical names its language address.
+# The page itself is one request: the styles and the copy script travel inside it, and the canonical
+# names its language address.
 expect_self_contained 'the page' "$entry"
 expect_icons_declared 'the entry' "$entry"
 case $entry in *'<footer'*) fail "the page still has a footer" ;; esac
