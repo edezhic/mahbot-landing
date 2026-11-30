@@ -1,9 +1,9 @@
 import { REPOSITORY_SLUG } from "./content";
 
-/** The newest published release, as the footer shows it: the tag itself, and its page on GitHub. */
+/** The newest published release, as the page shows it: the tag itself, and its page on GitHub. */
 export type Release = { version: string; url: string };
 
-/** GitHub's newest-release endpoint skips drafts and prereleases: exactly what the footer names. */
+/** GitHub's newest-release endpoint skips drafts and prereleases: exactly what the site names. */
 const API =
   process.env.RELEASE_API || `https://api.github.com/repos/${REPOSITORY_SLUG}/releases/latest`;
 
@@ -28,7 +28,7 @@ async function latest(): Promise<Release> {
   const { tag_name: version, html_url: url } = await response.json();
 
   // Only a tag and a page of the product's releases are shown, and a tag is a short token: a title
-  // used as one would put a sentence in every footer.
+  // used as one would put a sentence on every page.
   if (typeof version !== "string" || !version || version.length > 24) {
     throw new Error(`the release carries no tag: ${version}`);
   }

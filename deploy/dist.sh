@@ -22,18 +22,23 @@ expect_png 'the Apple touch icon' dist/apple-touch-icon.png 180x180 2
 
 # Every page declares both icons at root-absolute addresses, so the entry, the language pages and the
 # twelve capability pages all resolve them. Plain files cannot know the newest release, so the static
-# footers carry the licence and the mark alone.
+# pages carry the repository mark alone, and no page has a footer or mentions the licence.
 for page in dist/index.html dist/en/index.html dist/ru/index.html dist/es/index.html; do
   [ -f "$page" ] || fail "$page is missing"
   body=$(<"$page")
   expect_icons_declared "$page" "$body"
   case $body in *'class="release'*) fail "$page names a release a static copy cannot know" ;; esac
-  case $body in *'class="github"'*) ;; *) fail "$page lost the footer's repository mark" ;; esac
+  case $body in *'class="github"'*) ;; *) fail "$page lost its repository mark" ;; esac
+  case $body in *'<footer'*) fail "$page still has a footer" ;; esac
+  case $body in *'MIT OR Apache-2.0'*) fail "$page still mentions the licence" ;; esac
 done
 for address in "${pages[@]}"; do
   page="dist/$address/index.html"
   [ -f "$page" ] || fail "$page is missing"
-  expect_icons_declared "$page" "$(<"$page")"
+  body=$(<"$page")
+  expect_icons_declared "$page" "$body"
+  case $body in *'<footer'*) fail "$page still has a footer" ;; esac
+  case $body in *'MIT OR Apache-2.0'*) fail "$page still mentions the licence" ;; esac
 done
 
 # Serve dist/ as plain files with Bun — the only runtime the project requires — and fetch what the pages
@@ -62,4 +67,4 @@ for path in "${paths[@]}"; do
   [ "$code" = 200 ] || fail "$path answered $code from plain files, not 200"
 done
 
-echo "dist/: the entry, /en/, /ru/, /es/ and the twelve capability pages are complete pages without the footer's live release version, and the icons they declare answer from plain files"
+echo "dist/: the entry, /en/, /ru/, /es/ and the twelve capability pages are complete pages with no footer, no licence line and no live release version, and the icons they declare answer from plain files"

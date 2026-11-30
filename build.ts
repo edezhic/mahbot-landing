@@ -16,7 +16,7 @@ const ICONS = [
 await rm(DIST, { recursive: true, force: true });
 await mkdir(DIST, { recursive: true });
 
-// Plain files cannot ask GitHub: the static copy carries no release version in its footer.
+// Plain files cannot ask GitHub: the static copy carries no release version.
 for (const lang of LANGS) {
   await mkdir(join(DIST, lang), { recursive: true });
   await writeFile(join(DIST, lang, "index.html"), renderPage(lang, "both", null));

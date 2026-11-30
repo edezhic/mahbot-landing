@@ -1,9 +1,9 @@
 # mahbot-landing
 
 MahBot's landing page, in English, Russian and Spanish: the hero, then what it does, how to get it and what
-it is, with the repository and the newest release in the footer — and a page of its own for each of the four
-capabilities. A stranger opens it and within a minute knows whether the product is for them; the install
-command is the page's only call to action.
+it is, with the repository and the newest release in the top-left corner of every page — and a page of its
+own for each of the four capabilities. A stranger opens it and within a minute knows whether the product is
+for them; the install command is the page's only call to action.
 
 ## Run it
 
@@ -17,9 +17,9 @@ the project has no dependencies, so a fresh clone needs nothing installed first.
 - `PORT` — port to listen on, default `8794`; `HOST` — bind address, default `127.0.0.1`.
 - `bun run build` writes the static site to `dist/`; `dist/` is not committed.
 - `bun start` is the one command to hand to anything that starts the site.
-- `RELEASE_API` — where the footer's version comes from, default GitHub's newest release of the product;
+- `RELEASE_API` — where the page's version comes from, default GitHub's newest release of the product;
   `RELEASE_INTERVAL_MS` — how often it is asked, default five minutes. The smoke test points both at a
-  stub, so what the footer names is checked without a network.
+  stub, so what the page names is checked without a network.
 
 `server.ts` is both the local server and the deployment entry: the pages and icons are compiled into it,
 so `bun build --compile server.ts` produces a single self-contained binary that needs no files beside it
@@ -31,14 +31,16 @@ at runtime.
 | --- | --- |
 | `/` | The entry: the complete page in the visitor's language — the pick made in the switcher, then `Accept-Language`, then English. Served, never redirected. |
 | `/en/`, `/ru/`, `/es/` | The same page at its own address. These are the canonical ones, and the page names its language address in `<link rel="canonical">`, so the entry is not a duplicate. |
-| `/en/automations/` … `/es/media/` | Twelve capability pages: one per capability, at the same Latin slug — `automations`, `software`, `documents`, `media` — in all three languages. Each carries the capability's name, an introduction, a block of three request → result exchanges, five worked examples and, on automations alone, an integrations block, then a block of three hard cases, then the landing page's own closing call to action and a link back to the overview. The examples and the hard cases are cards that fill the content column — three across on a wide screen, two on a tablet, one on a phone — while the page's running text keeps a narrow measure. Each names itself as its canonical address, and both the slashed and the unslashed form answer with the page and no redirect. |
+| `/en/automations/` … `/es/media/` | Twelve capability pages: one per capability, at the same Latin slug — `automations`, `software`, `documents`, `media` — in all three languages. Each carries the capability's name, an introduction, a block of three request → result exchanges, five worked examples and, on automations alone, an integrations block, then a block of three hard cases, then the landing page's own closing call to action and, last on the page, a link back to the overview. The examples and the hard cases are cards that fill the content column — three across on a wide screen, two on a tablet, one on a phone — while the page's running text keeps a narrow measure. Each names itself as its canonical address, and both the slashed and the unslashed form answer with the page and no redirect. |
 
 The switcher is the browser's own disclosure: a compact control at the top-right of the hero — the page's
 first block, with no band above it — showing the current language's two-letter code, which opens to list the
-three languages as plain links. The page carries no JavaScript, so a pick is an ordinary link to
-`/{lang}/?lang={lang}` that lands on that language's page. On a capability page the same link names the page
-as well — `/{lang}/automations/?lang={lang}` — so a pick stays where the visitor was, in the language it
-names.
+three languages as plain links. Its mirror in the top-left corner holds the repository's mark and, beside
+it, the newest release: the page's first links, ahead of the heading, and the same size and treatment as the
+switcher. The pair never wraps and never meets the switcher, down to 375 px. The page carries no JavaScript,
+so a pick is an ordinary link to `/{lang}/?lang={lang}` that lands on that language's page. On a capability
+page the same link names the page as well — `/{lang}/automations/?lang={lang}` — so a pick stays where the
+visitor was, in the language it names.
 
 A pick records the language in one cookie, `lang-choice`, that holds the language code and nothing else.
 Only a pick writes it, never a page view, and it has no expiry of its own: the browser decides how long it
@@ -55,10 +57,9 @@ Served by any plain static file server, `dist/` is the whole site but one thing:
 every language stays reachable through the switcher, the twelve capability pages answer at their slashed
 addresses, and a pick simply opens that language's page — plain files ignore the marker and cannot record a
 choice. Plain files cannot pick a command either, so `dist/` always carries both, and each page's styles and
-copy travel inside it; only the icons are separate files. What plain files cannot carry is the footer's
-version: that is the running server's knowledge of the newest release, so `dist/` pages have a footer with
-the licence and the mark alone. Only the binary chooses a language at `/`, compresses, validates and names a
-release; that divergence is deliberate.
+copy travel inside it; only the icons are separate files. What plain files cannot carry is the newest
+release: that is the running server's knowledge, so `dist/` pages show the repository mark alone. Only the
+binary chooses a language at `/`, compresses, validates and names a release; that divergence is deliberate.
 
 ## Icons
 
@@ -89,24 +90,24 @@ spare a repeat visit and short enough that new artwork does not stay invisible f
 
 Every page is one request: the styles travel inside the document, stripped of the comments that document
 them in the source. The icon files are separate: the browser fetches an icon for its own chrome, not as
-part of the page. The GitHub mark in the footer is drawn in the page, so it costs no file and no request.
-The server keeps `/styles.css` answering, so a page left in a browser's cache from before the change is
-not rendered unstyled.
+part of the page. The GitHub mark in the top-left corner is drawn in the page, so it costs no file and no
+request. The server keeps `/styles.css` answering, so a page left in a browser's cache from before the
+change is not rendered unstyled.
 
-The footer names the product's newest published release, fetched by the running site and never by the
-visitor's browser. One request every five minutes goes to GitHub's newest-release endpoint, which skips
-drafts and prereleases; the tag is what the footer shows, linked to that release's page, with the product's
+The top-left corner names the product's newest published release, fetched by the running site and never by
+the visitor's browser. One request every five minutes goes to GitHub's newest-release endpoint, which skips
+drafts and prereleases; the tag is what the page shows, linked to that release's page, with the product's
 name and the version as its accessible name, and marked so a translator leaves the token alone. Nothing is
 requested per visitor and nothing is requested per page. A change rebuilds every page around the new
 version, so each page's validator changes with its bytes and a copy a visitor holds is no longer confirmed:
 with the one-minute freshness window, a release published now is visible on a reload within about six
 minutes. A check that fails — GitHub unreachable, rate-limiting or answering with no release — keeps the
 version the site last saw, leaves a line in the service log, and never stops the site; a site that has never
-had a version serves a footer without one. The first check starts after the socket is listening, so startup
-never waits for GitHub.
+had a version shows the mark alone, with no gap where the version would be. The first check starts after the
+socket is listening, so startup never waits for GitHub.
 
 The site compresses its own responses once — Brotli, gzip, or neither — and again, in one pass, whenever
-the footer's release changes; the proxy leaves that alone. Each page response carries a validator, so a
+the release changes; the proxy leaves that alone. Each page response carries a validator, so a
 repeat visit to a language address or a capability page inside a one-minute window costs no request and a
 later one is confirmed with a `304` instead of the body; what a response varies by is declared, so no cache
 hands one visitor another's page. The landing page follows the visitor's browser for its install command, so
@@ -128,10 +129,10 @@ never measure a stale process: the entry answers with the page in the visitor's 
 request and arrives compressed in the coding the client asked for, its validator is confirmable, the twelve
 capability pages answer and vary by encoding alone, and a page view writes no cookie while a pick in the
 switcher writes one, for the session only — and a pick on a capability page lands on that page in the
-language it names. The footer's release is checked against a stub the smoke run drives: the
-version appears on all fifteen pages in their own language, a published release changes every page's
-validator so no held copy is confirmed, a failing check keeps the last version and logs it, and a site that
-has never had one serves without it.
+language it names. The release version is checked against a stub the smoke run drives: the version
+appears on all fifteen pages in their own language, a published release changes every page's validator so
+no held copy is confirmed, a failing check keeps the last version and logs it, and a site that has never had
+one serves the mark alone.
 
 The static-site check, build and smoke always run. Server steps run only when the deployment credentials
 are present: with none, the run ends green and the summary says the deploy was skipped. A partial set fails

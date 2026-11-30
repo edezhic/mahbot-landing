@@ -6,7 +6,7 @@ export const UNIX_INSTALL =
   "curl -fsSL https://raw.githubusercontent.com/edezhic/mahbot/main/install.sh | sh";
 export const WINDOWS_INSTALL =
   "irm https://raw.githubusercontent.com/edezhic/mahbot/main/install.ps1 | iex";
-/** The product's repository: the footer's way in, and the releases the footer's version comes from. */
+/** The product's repository: the page's way in, and the releases the page's version comes from. */
 export const REPOSITORY_SLUG = "edezhic/mahbot";
 export const REPOSITORY = `https://github.com/${REPOSITORY_SLUG}`;
 
@@ -64,10 +64,10 @@ export type Copy = {
   getLede: string;
   unixLabel: string;
   winLabel: string;
+  /** The repository mark's accessible name: the mark itself says nothing to a screen reader. */
   repositoryLabel: string;
-  /** The footer version's accessible name: the visible text is the version alone, which says little. */
+  /** The version's accessible name: the visible text is the version alone, which says little. */
   releaseLabel: (version: string) => string;
-  footer: string;
 };
 
 export const content: Record<Lang, Copy> = {
@@ -404,7 +404,6 @@ export const content: Record<Lang, Copy> = {
     winLabel: "Windows (PowerShell)",
     repositoryLabel: "Repository",
     releaseLabel: (version) => `MahBot ${version} — latest release on GitHub`,
-    footer: "Open source under MIT OR Apache-2.0.",
   },
   ru: {
     locale: "ru_RU",
@@ -739,7 +738,6 @@ export const content: Record<Lang, Copy> = {
     winLabel: "Windows (PowerShell)",
     repositoryLabel: "Репозиторий",
     releaseLabel: (version) => `MahBot ${version} — последний релиз на GitHub`,
-    footer: "Открытый код под MIT OR Apache-2.0.",
   },
   es: {
     locale: "es_ES",
@@ -1074,6 +1072,5 @@ export const content: Record<Lang, Copy> = {
     winLabel: "Windows (PowerShell)",
     repositoryLabel: "Repositorio",
     releaseLabel: (version) => `MahBot ${version} — última versión en GitHub`,
-    footer: "Código abierto bajo MIT OR Apache-2.0.",
   },
 };

@@ -111,9 +111,9 @@ type Site = {
 };
 
 /**
- * The whole site as it is served, rendered from the release the footer names and compressed once:
+ * The whole site as it is served, rendered from the release the pages name and compressed once:
  * doing that per request would cost more than the transfer it saves. Every language has every install
- * variant, so the lookup is total. A new release changes the footer of every page, so the pages are
+ * variant, so the lookup is total. A new release changes every page, so the pages are
  * built again and replace the old ones in one assignment: no request ever sees a half-built site.
  */
 function build(release: Release | null): Site {
@@ -135,7 +135,7 @@ function build(release: Release | null): Site {
   return { pages, capabilities };
 }
 
-/** Until the first check answers, the footer names no release; every check that changes one rebuilds. */
+/** Until the first check answers, the pages name no release; every check that changes one rebuilds. */
 let site = build(null);
 
 /**

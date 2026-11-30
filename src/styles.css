@@ -80,10 +80,49 @@ a {
   white-space: nowrap;
 }
 
-.site-footer,
 .hero,
 .section {
   padding-inline: var(--gutter);
+}
+
+/* The top-left pair, the mirror of the language control: the repository's mark and the newest
+   release, on one line over the hero's top padding. It sits outside `main`, so the skip link still
+   lands on the content. */
+.site-marks {
+  position: absolute;
+  top: clamp(0.5rem, 2vw, 1.25rem);
+  left: var(--gutter);
+  /* Above the hero's glow, below the grain overlay, like the switcher. */
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  letter-spacing: 0.1em;
+}
+
+/* Each mark is the language control's kind of target: muted, underlined by nothing, and no smaller
+   to hit than the control on the other side. */
+.site-marks a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  min-height: 2rem;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.site-marks a:hover,
+.site-marks a:focus-visible {
+  color: var(--ink);
+}
+
+.github-mark {
+  width: 1em;
+  height: 1em;
+  fill: currentColor;
 }
 
 /* The hero's own corner control: it floats over the hero's top padding, not on a row above the
@@ -468,64 +507,6 @@ a {
 
 .links a:hover {
   border-bottom-color: var(--teal);
-}
-
-/* ---------------------------------------------------------------- footer */
-
-.site-footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  border-top: 1px solid var(--rule);
-  padding-block: 2rem;
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-
-.site-footer p {
-  margin: 0;
-}
-
-/* The version and the mark share the footer's end: the version, then the repository's way in. A
-   footer with no version has no group at all. */
-.footer-links {
-  display: inline-flex;
-  align-items: center;
-  gap: 1rem;
-}
-
-/* The newest release: a quiet underline that lifts to the teal like the page's other links, in a
-   target the size of the mark beside it. */
-.release {
-  padding: 0.2rem 0;
-  text-decoration: none;
-  border-bottom: 1px solid rgba(70, 227, 192, 0.35);
-}
-
-.release:hover,
-.release:focus-visible {
-  border-bottom-color: var(--teal);
-}
-
-/* The mark is the repository's only way in: a target big enough to hit, lifting to the page's ink on
-   hover and focus. */
-.github {
-  display: inline-flex;
-  padding: 0.2rem;
-  color: var(--muted);
-}
-
-.github:hover,
-.github:focus-visible {
-  color: var(--ink);
-}
-
-.github-mark {
-  width: 1.25rem;
-  height: 1.25rem;
-  fill: currentColor;
 }
 
 @media (prefers-reduced-motion: reduce) {

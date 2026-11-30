@@ -35,7 +35,7 @@ set_cookie_of() { # [curl args...]; prints Set-Cookie lines, nonzero when the re
 }
 
 # A matching validator is confirmed with an empty 304 that repeats everything describing the body.
-# The validator is read for itself, immediately before the conditional request: the footer's release
+# The validator is read for itself, immediately before the conditional request: the page's release
 # version arrives on its own schedule, so a page that changed between two requests of this check is
 # read again rather than failed — a deploy must not go red because the site did the right thing.
 expect_confirmation() { # <label> [curl args...]

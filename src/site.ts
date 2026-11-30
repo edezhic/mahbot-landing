@@ -83,18 +83,17 @@ const picker = (c: Copy, lang: Lang, path: string) =>
 /** The version and its address arrive from the network, so everything inserted from them is escaped. */
 const escape = (value: string) => value.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 
-const footer = (c: Copy, release: Release | null) => {
-  const mark = `<a class="github" href="${REPOSITORY}" aria-label="${c.repositoryLabel}">${GITHUB}</a>`;
-  // The version sits beside the mark, never in the middle of the footer, and a footer without one
-  // carries the mark alone rather than an empty group. A version is a token, not a word: a translator
-  // must leave it as GitHub names it.
-  const links = release
-    ? `<div class="footer-links"><a class="release notranslate" translate="no" href="${escape(release.url)}" aria-label="${escape(c.releaseLabel(release.version))}">${escape(release.version)}</a>${mark}</div>`
-    : mark;
-  return `<footer class="site-footer">
-  <p>${c.footer}</p>
-  ${links}
-</footer>`;
+/**
+ * The top-left pair, the mirror of the language control: the repository's mark and, beside it, the
+ * newest release the site knows. Drawn in the page, so no file and no request. A site with no version
+ * yet shows the mark alone rather than a gap. The version arrives from the network, so it is escaped;
+ * it is a token, not a word, so a translator leaves it as GitHub names it.
+ */
+const marks = (c: Copy, release: Release | null) => {
+  const version = release
+    ? `<a class="release notranslate" translate="no" href="${escape(release.url)}" aria-label="${escape(c.releaseLabel(release.version))}">${escape(release.version)}</a>`
+    : "";
+  return `<header class="site-marks"><a class="github" href="${REPOSITORY}" aria-label="${c.repositoryLabel}">${GITHUB}</a>${version}</header>`;
 };
 
 /** A capability card and the link to its page; the link's label names the capability, its text does not. */
@@ -118,8 +117,8 @@ const exchange = (c: Copy, { request, answer, how }: Exchange) =>
  * One complete page, the only source of both the served and the built HTML. The stylesheet travels
  * inside the document, so the page itself is one request; the icons are separate files the browser
  * fetches for its own chrome. The canonical names the language address, which is what the entry
- * address serves without redirecting to it. `release` is the version the footer names, or null when
- * the site has none to name.
+ * address serves without redirecting to it. `release` is the version the top-left corner names, or
+ * null when the site has none to name.
  */
 export function renderPage(lang: Lang, install: Install, release: Release | null): string {
   const c = content[lang];
@@ -137,6 +136,7 @@ ${head(c, lang, `/${lang}/`)}
 </head>
 <body>
 <a class="skip-link" href="#main">${c.skip}</a>
+${marks(c, release)}
 <main id="main">
   <section class="hero">
     <p class="eyebrow">${c.eyebrow}</p>
@@ -168,7 +168,6 @@ ${head(c, lang, `/${lang}/`)}
     </div>
   </section>
 </main>
-${footer(c, release)}
 </body>
 </html>
 `;
@@ -210,6 +209,7 @@ ${head({ title, description, locale: c.locale }, lang, `/${lang}/${page}/`)}
 </head>
 <body>
 <a class="skip-link" href="#main">${c.skip}</a>
+${marks(c, release)}
 <main id="main">
   <section class="hero page">
     <h1>${heading}</h1>
@@ -243,7 +243,6 @@ ${head({ title, description, locale: c.locale }, lang, `/${lang}/${page}/`)}
     </p>
   </section>
 </main>
-${footer(c, release)}
 </body>
 </html>
 `;

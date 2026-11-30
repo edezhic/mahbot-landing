@@ -107,19 +107,21 @@ case $stored_ru in *'<html lang="ru"'*) ;; *) fail "a stored ru pick lost to Acc
 # The page itself is one request: the styles travel inside it, and the canonical names its language address.
 expect_self_contained 'the page' "$entry"
 expect_icons_declared 'the entry' "$entry"
+case $entry in *'<footer'*) fail "the page still has a footer" ;; esac
+case $entry in *'MIT OR Apache-2.0'*) fail "the page still mentions the licence" ;; esac
 
-# The footer names the newest release once the site has managed to check GitHub. What GitHub answers
-# is not the runner's to control, so a version that is missing is not a failure; one that is there
-# must link the release, and say what it is to a screen reader.
+# The page names the newest release once the site has managed to check GitHub. What GitHub answers is
+# not the runner's to control, so a version that is missing is not a failure; one that is there must
+# link the release, and say what it is to a screen reader.
 case $entry in
   *'class="release'*)
     case $entry in
       *'href="https://github.com/edezhic/mahbot/releases/tag/'*) ;;
-      *) fail "the footer's version does not link a release on GitHub" ;;
+      *) fail "the page's version does not link a release on GitHub" ;;
     esac
     case $entry in
       *'aria-label="MahBot '*[0-9]*) ;;
-      *) fail "the footer's version does not say what it is to a screen reader" ;;
+      *) fail "the page's version does not say what it is to a screen reader" ;;
     esac
     ;;
 esac

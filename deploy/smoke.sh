@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Starts the compiled artifact on a port the operating system picks and checks the entry, the pages,
 # the icons, compression, validators, the one response that writes a cookie and the release version
-# the footer names.
+# the page names.
 # Usage: smoke.sh <binary>
 set -euo pipefail
 
@@ -36,7 +36,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/pages.sh"
 # --no-compile-autoload-dotenv, and its startup line names the host and port it actually bound.
 printf 'PORT=8796\nHOST=0.0.0.0\n' > "$work/.env"
 
-# The release check is driven against a stub, so what the footer names, when a new release reaches it
+# The release check is driven against a stub, so what the page names, when a new release reaches it
 # and what a failed check does are deterministic and offline. The stub answers with the status and the
 # body its two files hold, read afresh on every request.
 mkdir "$work/stub"
@@ -104,18 +104,18 @@ base="http://127.0.0.1:$port"
 mac='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15'
 windows='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36'
 
-# The version the footer names in one language, read from the link's accessible name.
-footer_version() { # <lang>
+# The version the page names in one language, read from the link's accessible name.
+release_version() { # <lang>
   request --fail "$base/$1/" | sed -n 's/.*aria-label="MahBot \([^ ]*\) .*/\1/p' | head -n 1
 }
 
 # The first check runs soon after the site starts serving. Waiting for it here means every validator
 # below is measured on settled pages, and its arrival cannot land between two requests of a check.
 for _ in $(seq 1 80); do
-  [ "$(footer_version en)" = "v9.9.9" ] && break
+  [ "$(release_version en)" = "v9.9.9" ] && break
   sleep 0.25
 done
-[ "$(footer_version en)" = "v9.9.9" ] || fail "the footer never named the stub's release"
+[ "$(release_version en)" = "v9.9.9" ] || fail "the page never named the stub's release"
 
 # The entry serves the page itself, not a redirect: a first-time visitor gets English.
 entry=$(request -o "$work/entry.html" -w '%{http_code}' "$base/") || fail "$base/ did not answer"
@@ -123,6 +123,7 @@ entry=$(request -o "$work/entry.html" -w '%{http_code}' "$base/") || fail "$base
 location=$(header_of location "$base/") || fail "/ did not answer"
 [ -z "$location" ] || fail "/ sent Location '$location'; the entry must answer with the page"
 body=$(<"$work/entry.html")
+entry_body=$body
 case $body in *'<html lang="en"'*) ;; *) fail "the entry did not serve the English page" ;; esac
 
 # The entry picks the language by precedence: the stored pick, then the browser's preferences,
@@ -149,7 +150,7 @@ expect_self_contained 'the entry page' "$body"
 # The icons are declared once per page and are separate files, so the page's own request is unchanged.
 expect_icons_declared 'the entry page' "$body"
 
-# The footer names the newest release on every page in every language: the tag as GitHub names it,
+# The page names the newest release on every page in every language: the tag as GitHub names it,
 # linked to that release, marked as a token a translator must leave alone, and given an accessible
 # name that says what the version is — the text alone would be thin for a screen reader.
 release_label() { # <lang> <version>
@@ -157,6 +158,14 @@ release_label() { # <lang> <version>
     en) printf 'aria-label="MahBot %s — latest release on GitHub"' "$2" ;;
     ru) printf 'aria-label="MahBot %s — последний релиз на GitHub"' "$2" ;;
     es) printf 'aria-label="MahBot %s — última versión en GitHub"' "$2" ;;
+  esac
+}
+
+repository_label() { # <lang>
+  case $1 in
+    en) printf 'Repository' ;;
+    ru) printf 'Репозиторий' ;;
+    es) printf 'Repositorio' ;;
   esac
 }
 
@@ -171,20 +180,45 @@ expect_release() { # <label> <body> <lang> <version>
   has "$body" ">$version</a>" || fail "$label does not show the version as its visible text"
 }
 
-# The footer's version is the site's only link about releases: the install section carries none.
+# The marks are the page's first links, in the top-left corner before the heading; the version is the
+# site's only link about releases, and no page has a footer or mentions the licence any more.
+expect_marks() { # <label> <body> <lang>
+  local label=$1 body=$2 lang=$3 before
+  before=${body%%<h1*}
+  has "$before" '<header class="site-marks">' || fail "$label does not open with the marks"
+  has "$before" "aria-label=\"$(repository_label "$lang")\"" ||
+    fail "$label does not name its repository mark"
+  if has "$body" '<footer'; then fail "$label still has a footer"; fi
+  if has "$body" 'MIT OR Apache-2.0'; then fail "$label still mentions the licence"; fi
+}
+
+# On a capability page the link back to the overview is the last thing on the page.
+expect_back_last() { # <label> <body> <lang>
+  local last=${2%%</main>*}
+  last=${last##*<a }
+  case $last in "href=\"/$3/\">"*) ;; *) fail "$1 does not end with the link back to the overview" ;; esac
+}
+
 for address in en ru es "${pages[@]}"; do
   body=$(request --fail "$base/$address/") || fail "/$address/ did not answer"
-  expect_release "/$address/" "$body" "${address%%/*}" v9.9.9
+  lang=${address%%/*}
+  expect_release "/$address/" "$body" "$lang" v9.9.9
+  expect_marks "/$address/" "$body" "$lang"
+  case $address in */*) expect_back_last "/$address/" "$body" "$lang" ;; esac
   if has "$body" 'href="https://github.com/edezhic/mahbot/releases"'; then
     fail "/$address/ still links the list of releases"
   fi
 done
 
-# The footer is the same in every install variant, which is the one part of a landing page that
+# The entry serves the same marks as the language page it chose.
+expect_marks 'the entry' "$entry_body" en
+
+# The marks are the same in every install variant, which is the one part of a landing page that
 # follows the visitor's browser.
 for agent in "$mac" "$windows"; do
   body=$(request --fail -A "$agent" "$base/en/") || fail "/en/ did not answer for a desktop"
   expect_release "/en/ for a desktop" "$body" en v9.9.9
+  expect_marks "/en/ for a desktop" "$body" en
 done
 
 # Compression is negotiated, and a refused coding is never chosen.
@@ -243,10 +277,10 @@ done
 printf '{"tag_name":"v9.9.10","html_url":"https://github.com/edezhic/mahbot/releases/tag/v9.9.10"}\n' \
   > "$work/stub/body"
 for _ in $(seq 1 80); do
-  [ "$(footer_version en)" = "v9.9.10" ] && break
+  [ "$(release_version en)" = "v9.9.10" ] && break
   sleep 0.25
 done
-[ "$(footer_version en)" = "v9.9.10" ] || fail "a new release never reached the footer"
+[ "$(release_version en)" = "v9.9.10" ] || fail "a new release never reached the page"
 for index in "${!addresses[@]}"; do
   address=${addresses[$index]}
   status=$(request --fail -o /dev/null -w '%{http_code}' -H 'Accept-Encoding: br' \
@@ -261,10 +295,10 @@ done
 expect_confirmation '/en/' -H 'Accept-Encoding: br' "$base/en/"
 
 # A failed check keeps the version it last saw, says so in the log, and never stops the site: the
-# footer is not blanked and the pages are not rebuilt.
+# version is not blanked and the pages are not rebuilt.
 printf '500\n' > "$work/stub/status"
 sleep 1
-[ "$(footer_version en)" = "v9.9.10" ] || fail "a failed check blanked the footer"
+[ "$(release_version en)" = "v9.9.10" ] || fail "a failed check blanked the version"
 status=$(request --fail -o /dev/null -w '%{http_code}' "$base/en/") || fail "/en/ did not answer"
 [ "$status" = "200" ] || fail "/en/ answered $status after a failed check"
 for _ in $(seq 1 40); do
@@ -422,8 +456,8 @@ posted=$(request -o /dev/null -w '%{http_code}' -X POST -H 'If-None-Match: *' "$
   fail "a conditional POST did not answer"
 [ "$posted" != "304" ] || fail "a conditional POST was answered 304"
 
-# A site that has never had a version renders without one: the licence and the mark stay, no empty
-# group is left where the version would be, and the site serves while GitHub is out of reach.
+# A site that has never had a version renders without one: the mark stands alone, nothing is left
+# where the version would be, and the site serves while GitHub is out of reach.
 kill "$pid" 2>/dev/null || true
 wait "$pid" 2>/dev/null || true
 ( cd "$work" && exec env -u HOST PORT=0 RELEASE_API="http://127.0.0.1:1/releases/latest" \
@@ -448,10 +482,11 @@ fi
 base="http://127.0.0.1:$port"
 
 body=$(request --fail "$base/en/") || fail "/en/ did not answer without a release"
-if has "$body" 'class="release'; then fail "the footer named a release the site never saw"; fi
-if has "$body" 'class="footer-links"'; then fail "the footer left an empty group where a version goes"; fi
-has "$body" 'aria-label="Repository"' || fail "the footer lost its repository mark without a release"
-has "$body" 'MIT OR Apache-2.0' || fail "the footer lost its licence without a release"
+if has "$body" 'class="release'; then fail "the page named a release the site never saw"; fi
+has "$body" 'aria-label="Repository"' || fail "the page lost its repository mark without a release"
+has "$body" '</svg></a></header>' || fail "the page left an empty place where a version goes"
+if has "$body" '<footer'; then fail "the page still has a footer without a release"; fi
+if has "$body" 'MIT OR Apache-2.0'; then fail "the page still mentions the licence without a release"; fi
 for _ in $(seq 1 40); do
   grep -q 'release check failed' "$work/server.log" && break
   sleep 0.25
@@ -459,4 +494,4 @@ done
 grep -q 'release check failed' "$work/server.log" ||
   fail "an unreachable GitHub left no line in the service log"
 
-echo "the compiled artifact ignored a .env in its working directory, served the page itself at / and /en/, /ru/, /es/ in one request, chose the language by precedence and the install command by user agent, negotiated compression for every page, validated and confirmed the exact variant, served the twelve capability pages and varied them by encoding alone, kept a pick on the page it was made on, served the vendored icons with their own types and a day's cache, refused every method but GET and HEAD, wrote the language cookie only on a pick, named the newest release in the footer of every page in every language, rebuilt every page around a new release so no held validator was confirmed, kept the last version and logged the failure when the check failed, and served without a version when it had never had one"
+echo "the compiled artifact ignored a .env in its working directory, served the page itself at / and /en/, /ru/, /es/ in one request, chose the language by precedence and the install command by user agent, negotiated compression for every page, validated and confirmed the exact variant, served the twelve capability pages and varied them by encoding alone, kept a pick on the page it was made on, served the vendored icons with their own types and a day's cache, refused every method but GET and HEAD, wrote the language cookie only on a pick, named the newest release in the top-left corner of every page in every language, rebuilt every page around a new release so no held validator was confirmed, kept the last version and logged the failure when the check failed, and served with the mark alone when it had never had a version"
