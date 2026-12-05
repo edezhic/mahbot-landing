@@ -205,14 +205,18 @@ for address in en ru es "${pages[@]}"; do
   lang=${address%%/*}
   expect_release "/$address/" "$body" "$lang" v9.9.9
   expect_marks "/$address/" "$body" "$lang"
-  case $address in */*) expect_back_last "/$address/" "$body" "$lang" ;; esac
+  case $address in
+    */*) expect_back_last "/$address/" "$body" "$lang" ;;
+    *) expect_how_section "/$address/" "$body" "$lang" ;;
+  esac
   if has "$body" 'href="https://github.com/edezhic/mahbot/releases"'; then
     fail "/$address/ still links the list of releases"
   fi
 done
 
-# The entry serves the same marks as the language page it chose.
+# The entry serves the same marks and the same how section as the language page it chose.
 expect_marks 'the entry' "$entry_body" en
+expect_how_section 'the entry' "$entry_body" en
 
 # The marks are the same in every install variant, which is the one part of a landing page that
 # follows the visitor's browser.
@@ -495,4 +499,4 @@ done
 grep -q 'release check failed' "$work/server.log" ||
   fail "an unreachable GitHub left no line in the service log"
 
-echo "the compiled artifact ignored a .env in its working directory, served the page itself at / and /en/, /ru/, /es/ in one request, chose the language by precedence and the install command by user agent, negotiated compression for every page, validated and confirmed the exact variant, served the twelve capability pages and varied them by encoding alone, kept a pick on the page it was made on, served the vendored icons with their own types and a day's cache, refused every method but GET and HEAD, wrote the language cookie only on a pick, named the newest release in the top-left corner of every page in every language, rebuilt every page around a new release so no held validator was confirmed, kept the last version and logged the failure when the check failed, and served with the mark alone when it had never had a version"
+echo "the compiled artifact ignored a .env in its working directory, served the page itself at / and /en/, /ru/, /es/ in one request, asserted the how section's exact heading and both paragraphs between the install block and What it is, chose the language by precedence and the install command by user agent, negotiated compression for every page, validated and confirmed the exact variant, served the twelve capability pages and varied them by encoding alone, kept a pick on the page it was made on, served the vendored icons with their own types and a day's cache, refused every method but GET and HEAD, wrote the language cookie only on a pick, named the newest release in the top-left corner of every page in every language, rebuilt every page around a new release so no held validator was confirmed, kept the last version and logged the failure when the check failed, and served with the mark alone when it had never had a version"

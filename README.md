@@ -1,9 +1,9 @@
 # mahbot-landing
 
-MahBot's landing page, in English, Russian and Spanish: the hero, then what it does, how to get it and what
-it is, with the repository and the newest release in the top-left corner of every page — and a page of its
-own for each of the four capabilities. A stranger opens it and within a minute knows whether the product is
-for them; the install command is the page's only call to action.
+MahBot's landing page, in English, Russian and Spanish: the hero, then what it does, how to get it, how it
+works and what it is, with the repository and the newest release in the top-left corner of every page — and
+a page of its own for each of the four capabilities. A stranger opens it and within a minute knows whether
+the product is for them; the install command is the page's only call to action.
 
 ## Run it
 
@@ -214,15 +214,17 @@ re-attempts issuance instead of starting from a broken state.
 
 After the switch the workflow checks the public address from the runner: that HTTP redirects permanently to
 HTTPS with the path and query intact, that the entry answers with the page itself and in the visitor's
-language rather than with a redirect, that the page is one request — its styles and its one copy script
-inside it — and arrives compressed, validated and confirmable, that each of the twelve capability pages
-answers in its own language, names its own address as the canonical one, carries no script, content image or
-font, varies by encoding alone and is confirmable, that the icons answer with their own types and the
-vendored bytes, that HSTS is on both names over HTTPS and on neither over plain HTTP, that `www` lands on the
-encrypted apex, and that the language cookie is written only by a pick in the switcher — `Secure`, and absent
-from every page view. A failed check turns the run red and puts back the release that was serving before the
-run; a first install that never served is removed instead. The summary names the release that is serving
-after a rollback, and says plainly when a rollback could not complete and the site may be down.
+language rather than with a redirect, that the "how it works" section sits between the install block and
+"What it is" with its exact heading, both paragraphs and both inline drawings on the three language pages
+and the entry, that the page is one request — its styles and its one copy script inside it — and arrives
+compressed, validated and confirmable, that each of the twelve capability pages answers in its own language,
+names its own address as the canonical one, carries no script, content image or font, varies by encoding
+alone and is confirmable, that the icons answer with their own types and the vendored bytes, that HSTS is on
+both names over HTTPS and on neither over plain HTTP, that `www` lands on the encrypted apex, and that the
+language cookie is written only by a pick in the switcher — `Secure`, and absent from every page view. A
+failed check turns the run red and puts back the release that was serving before the run; a first install
+that never served is removed instead. The summary names the release that is serving after a rollback, and
+says plainly when a rollback could not complete and the site may be down.
 
 A rollback restores the release, not the proxy: the Caddyfile written by the run that failed stays in place,
 so HSTS and the site's own compression outlive it. That is deliberate — the proxy configuration is not part of
@@ -261,13 +263,13 @@ decorative role mark above each answer. No image, no webfont, no request. Left a
 a screen reader, so each bubble carries a hidden label naming who is speaking.
 
 The owner's own wording, supplied in each language, is used verbatim and never translated, reworded or
-extended: the hero — eyebrow, tagline, lede and button — the install lede, the four capability cards with
-their bodies and "learn more" links, each capability page's title, introduction, exchanges, worked
-examples, integrations block and hard cases, and the page and social titles. The four "learn more" links
-read alike, so each one's accessible name adds the capability it leads to, and the visible words stay
-inside it. Copy lives in `src/content.ts`, one object per language, with a `pages` record for the
-capability pages; styles in `src/styles.css`, inlined into every page; `src/site.ts` renders every page
-from them.
+extended: the hero — eyebrow, tagline, lede and button — the install lede, the "how it works" heading and
+its two paragraphs, the four capability cards with their bodies and "learn more" links, each capability
+page's title, introduction, exchanges, worked examples, integrations block and hard cases, and the page and
+social titles. The four "learn more" links read alike, so each one's accessible name adds the capability it
+leads to, and the visible words stay inside it. Copy lives in `src/content.ts`, one object per language, with
+a `pages` record for the capability pages; styles in `src/styles.css`, inlined into every page; `src/site.ts`
+renders every page from them.
 
 The Spanish page is general European Spanish: where a word differs between Spain and Latin America, or the
 choice is ambiguous, the European form is used (`ordenador`, `vídeo`), and neutral terms stay as they are.

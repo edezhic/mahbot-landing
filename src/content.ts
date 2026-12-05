@@ -62,6 +62,9 @@ export type Copy = {
   pages: Record<Page, PageCopy>;
   getTitle: string;
   getLede: string;
+  /** The "how it works" section: its heading and the two paragraphs, one under each drawing. */
+  howTitle: string;
+  how: [string, string];
   unixLabel: string;
   winLabel: string;
   /** The copy control's words, never shown: its accessible name's prefix and what it announces. */
@@ -404,6 +407,11 @@ export const content: Record<Lang, Copy> = {
     },
     getTitle: "How to get it",
     getLede: "One line in your terminal installs the program.",
+    howTitle: "How it works",
+    how: [
+      "One agent is the whole conversation. You say what you need; it works out what has to happen and gets it done — itself, or through the agents that fit.",
+      "Other people can be brought in. Each gets their own agent, with the capabilities you give them.",
+    ],
     unixLabel: "macOS and Linux",
     winLabel: "Windows (PowerShell)",
     copyLabel: "Copy the command:",
@@ -741,6 +749,11 @@ export const content: Record<Lang, Copy> = {
     },
     getTitle: "Как получить",
     getLede: "Одна строка в терминале — и программа установлена.",
+    howTitle: "Как это работает",
+    how: [
+      "Один агент — весь разговор. Вы говорите, что нужно; он решает, что для этого сделать, и доводит дело до конца — сам или через тех агентов, что подходят.",
+      "Других людей можно подключить. У каждого будет свой агент — с теми возможностями, которые вы ему дадите.",
+    ],
     unixLabel: "macOS и Linux",
     winLabel: "Windows (PowerShell)",
     copyLabel: "Скопировать команду:",
@@ -1078,6 +1091,11 @@ export const content: Record<Lang, Copy> = {
     },
     getTitle: "Cómo obtenerlo",
     getLede: "Una línea en tu terminal instala el programa.",
+    howTitle: "Cómo funciona",
+    how: [
+      "Un solo agente es toda la conversación. Tú dices lo que necesitas; él decide qué hay que hacer y lo lleva a término — él mismo o con los agentes que encajen.",
+      "Puedes sumar a otras personas. Cada una recibe su propio agente, con las capacidades que le des.",
+    ],
     unixLabel: "macOS y Linux",
     winLabel: "Windows (PowerShell)",
     copyLabel: "Copiar el comando:",

@@ -26,7 +26,10 @@ expect_png 'the Apple touch icon' dist/apple-touch-icon.png 180x180 2
 for page in dist/index.html dist/en/index.html dist/ru/index.html dist/es/index.html; do
   [ -f "$page" ] || fail "$page is missing"
   body=$(<"$page")
+  lang=en
+  case $page in dist/ru/*) lang=ru ;; dist/es/*) lang=es ;; esac
   expect_icons_declared "$page" "$body"
+  expect_how_section "$page" "$body" "$lang"
   case $body in *'class="release'*) fail "$page names a release a static copy cannot know" ;; esac
   case $body in *'class="github"'*) ;; *) fail "$page lost its repository mark" ;; esac
   case $body in *'<footer'*) fail "$page still has a footer" ;; esac
@@ -43,6 +46,7 @@ for address in "${pages[@]}"; do
   body=$(<"$page")
   expect_icons_declared "$page" "$body"
   expect_self_contained "$page" "$body" "/$address/" 0
+  case $body in *'id="how"'*) fail "$page carries the landing page's how section" ;; esac
   case $body in *'<footer'*) fail "$page still has a footer" ;; esac
   case $body in *'MIT OR Apache-2.0'*) fail "$page still mentions the licence" ;; esac
 done
@@ -73,4 +77,4 @@ for path in "${paths[@]}"; do
   [ "$code" = 200 ] || fail "$path answered $code from plain files, not 200"
 done
 
-echo "dist/: the entry, /en/, /ru/, /es/ and the twelve capability pages are complete pages with no footer, no licence line and no live release version, and the icons they declare answer from plain files"
+echo "dist/: the entry, /en/, /ru/, /es/ and the twelve capability pages are complete pages; the landing pages carry the how section, no page has a footer, a licence line or a live release version, and the icons they declare answer from plain files"

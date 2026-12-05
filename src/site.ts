@@ -44,6 +44,61 @@ const GLOBE = `<svg class="globe" viewBox="0 0 16 16" aria-hidden="true"><circle
 /** The GitHub mark, drawn the same way; the link's label is the name a screen reader announces. */
 const GITHUB = `<svg class="github-mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>`;
 
+/**
+ * The "how it works" drawings. A person is a head and a shallow shoulder arc, an agent a rounded
+ * square with two dots, a message a line with an arrowhead; both drawings are decorative and carry no
+ * words. The first shows the reader's one conversation, in teal, and the work handed on to the agents
+ * that fit; the second, drawn smaller and in muted, shows other people's single messages crossing into
+ * the system. The glyph helpers fix the proportions once, so both drawings carry the same shapes.
+ */
+const round = (value: number) => Math.round(value * 100) / 100;
+
+/** A person: a head and a shoulder arc beneath it, outline only. */
+const person = (x: number, y: number, r: number) => {
+  const halfWidth = round(1.5 * r);
+  const endpoint = round(2.8 * r);
+  const control = round(0.6 * r);
+  return `<circle cx="${x}" cy="${y}" r="${r}"/><path d="M${round(x - halfWidth)} ${round(y + endpoint)} Q${x} ${round(y + control)} ${round(x + halfWidth)} ${round(y + endpoint)}"/>`;
+};
+
+/** An agent: a rounded square with two filled dots, the same glyph at any size. */
+const agent = (x: number, y: number, size: number) => {
+  const half = size / 2;
+  const offset = round(half * 0.33);
+  const dot = round(size * 0.07);
+  return `<rect x="${round(x - half)}" y="${round(y - half)}" width="${size}" height="${size}" rx="${round(size * 0.21)}"/><circle class="dot" cx="${round(x - offset)}" cy="${y}" r="${dot}"/><circle class="dot" cx="${round(x + offset)}" cy="${y}" r="${dot}"/>`;
+};
+
+const FLOW_ONE = `<svg class="flow-art" viewBox="0 0 260 110" aria-hidden="true">
+          ${person(20, 40, 8.5)}
+          <g class="accent">
+            <path d="M40 38 H103"/><path class="head" d="M111 38 L103 34 L103 42 Z"/>
+            <path d="M103 54 H47"/><path class="head" d="M39 54 L47 50 L47 58 Z"/>
+          </g>
+          ${agent(135, 41, 38)}
+          <g class="dashed">
+            <path d="M158 41 L199 19"/><path class="head" d="M206 15 L200.9 22.3 L197.1 15.3 Z"/>
+            <path d="M158 41 H198"/><path class="head" d="M206 41 L198 45 L198 37 Z"/>
+            <path d="M158 41 L199 63"/><path class="head" d="M206 67 L197.1 66.7 L200.9 59.7 Z"/>
+          </g>
+          ${agent(222, 15, 24)}
+          ${agent(222, 41, 24)}
+          ${agent(222, 67, 24)}
+        </svg>`;
+
+const FLOW_TWO = `<svg class="flow-art flow-quiet" viewBox="0 0 260 110" aria-hidden="true">
+          <path class="edge" d="M130 16 V94"/>
+          ${person(80, 23, 6)}
+          ${person(80, 46, 6)}
+          ${person(80, 69, 6)}
+          ${agent(178, 32, 24)}
+          ${agent(178, 55, 24)}
+          ${agent(178, 78, 24)}
+          <path d="M90 32 H158"/><path class="head" d="M166 32 L158 28.5 L158 35.5 Z"/>
+          <path d="M90 55 H158"/><path class="head" d="M166 55 L158 51.5 L158 58.5 Z"/>
+          <path d="M90 78 H158"/><path class="head" d="M166 78 L158 74.5 L158 81.5 Z"/>
+        </svg>`;
+
 /** Everything the head and the previews say about one page, whichever page it is. */
 type Meta = { title: string; description: string; locale: string };
 
@@ -161,6 +216,19 @@ ${marks(c, release)}
     </div>
     <div class="commands">
       ${commands}
+    </div>
+  </section>
+  <section class="section" id="how">
+    <h2>${c.howTitle}</h2>
+    <div class="flows">
+      <div class="flow">
+        ${FLOW_ONE}
+        <p>${c.how[0]}</p>
+      </div>
+      <div class="flow">
+        ${FLOW_TWO}
+        <p>${c.how[1]}</p>
+      </div>
     </div>
   </section>
   <section class="section" id="what">

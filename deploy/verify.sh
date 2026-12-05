@@ -50,6 +50,7 @@ expect_page() { # <lang>
   case $body in *MahBot*) ;; *) fail "$base/$lang/ did not name MahBot" ;; esac
   expect_self_contained "$base/$lang/" "$body" "/$lang/"
   expect_icons_declared "$base/$lang/" "$body"
+  expect_how_section "$base/$lang/" "$body" "$lang"
 }
 
 for lang in en ru es; do
@@ -94,6 +95,7 @@ probe "$base/" "${https[@]}"
 entry=$(request --fail "${https[@]}" "$base/") || fail "$base/ did not answer"
 case $entry in *'<html lang="en"'*) ;; *) fail "the entry did not serve the English page" ;; esac
 case $entry in *MahBot*) ;; *) fail "the entry did not name MahBot" ;; esac
+expect_how_section 'the entry' "$entry" en
 
 # The language is asserted on the served page, never by following a redirect.
 accept_ru=$(request --fail "${https[@]}" -H 'Accept-Language: ru' "$base/") ||
@@ -170,4 +172,4 @@ expect_header 'plain HTTP' strict-transport-security '' "${http[@]}" "http://$SI
 expect_header 'plain HTTP on www' strict-transport-security '' \
   "${www_http[@]}" "http://www.$SITE_DOMAIN/en/?probe=1"
 
-echo "verify: http://$SITE_DOMAIN redirects permanently to https://$SITE_DOMAIN, which serves the page itself at the entry and at /en/, /ru/, /es/ and the twelve capability pages in one request over a valid certificate, compresses and confirms it, varies a capability page by encoding alone, serves the vendored icons with their own types and a day's cache, sets HSTS, and records a language only on a pick"
+echo "verify: http://$SITE_DOMAIN redirects permanently to https://$SITE_DOMAIN, which serves the page itself at the entry and at /en/, /ru/, /es/ and the twelve capability pages in one request over a valid certificate, asserts the how section's exact heading and both paragraphs between the install block and What it is, compresses and confirms it, varies a capability page by encoding alone, serves the vendored icons with their own types and a day's cache, sets HSTS, and records a language only on a pick"

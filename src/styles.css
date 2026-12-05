@@ -433,6 +433,62 @@ a {
   }
 }
 
+/* -------------------------------------------------------------- how it works */
+
+/* Two blocks at a wide width, stacked on a phone: each drawing sits over its paragraph. */
+.flows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
+  gap: 2.5rem 3rem;
+  align-items: start;
+}
+
+.flow {
+  min-width: 0;
+}
+
+/* One visual language for both drawings: a person is a head and a shoulder arc, an agent a rounded
+   square with two dots, a message a line with an arrowhead. The second drawing is smaller and muted,
+   and the conversation in the first is the only teal. */
+.flow-art {
+  display: block;
+  width: 100%;
+  height: auto;
+  color: var(--ink);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.flow-art.flow-quiet {
+  color: var(--muted);
+}
+
+.flow-art .dot,
+.flow-art .head {
+  fill: currentColor;
+  stroke: none;
+}
+
+.flow-art .accent {
+  color: var(--teal);
+}
+
+.flow-art .dashed {
+  color: var(--muted);
+  stroke-dasharray: 4 4;
+}
+
+.flow-art .edge {
+  stroke-dasharray: 4 4;
+}
+
+.flow p {
+  margin: 1.25rem 0 0;
+}
+
 /* --------------------------------------------------------------- install */
 
 .commands {

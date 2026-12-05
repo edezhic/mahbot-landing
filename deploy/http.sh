@@ -174,6 +174,68 @@ expect_icons_declared() { # <label> <body>
   esac
 }
 
+# The byte offset of the first occurrence of a string in a page, or nothing when it is absent. The
+# caller fails on an empty answer, so an absent marker can never pass an order comparison.
+offset_of() { # <body> <string>
+  grep -Fbo -- "$2" <<<"$1" | sed -n '1s/:.*//p' || true
+}
+
+# The landing page's "How it works" section: its heading and both paragraphs are the owner's wording,
+# asserted verbatim, and its place is between the install block and "What it is". The drawings are
+# vector, drawn in the page: two inline SVGs, hidden from assistive technology and carrying no words.
+expect_how_section() { # <label> <body> <lang>
+  local label=$1 body=$2 lang=$3
+  local heading p1 p2 get_at how_at what_at section h_at art1 p1_at art2 p2_at drawings
+  case $lang in
+    en)
+      heading='How it works'
+      p1='One agent is the whole conversation. You say what you need; it works out what has to happen and gets it done — itself, or through the agents that fit.'
+      p2='Other people can be brought in. Each gets their own agent, with the capabilities you give them.'
+      ;;
+    ru)
+      heading='Как это работает'
+      p1='Один агент — весь разговор. Вы говорите, что нужно; он решает, что для этого сделать, и доводит дело до конца — сам или через тех агентов, что подходят.'
+      p2='Других людей можно подключить. У каждого будет свой агент — с теми возможностями, которые вы ему дадите.'
+      ;;
+    es)
+      heading='Cómo funciona'
+      p1='Un solo agente es toda la conversación. Tú dices lo que necesitas; él decide qué hay que hacer y lo lleva a término — él mismo o con los agentes que encajen.'
+      p2='Puedes sumar a otras personas. Cada una recibe su propio agente, con las capacidades que le des.'
+      ;;
+    *) fail "$label: unknown language '$lang'" ;;
+  esac
+
+  get_at=$(offset_of "$body" '<section class="section" id="get">')
+  how_at=$(offset_of "$body" '<section class="section" id="how">')
+  what_at=$(offset_of "$body" '<section class="section" id="what">')
+  [ -n "$get_at" ] || fail "$label does not carry the install block"
+  [ -n "$how_at" ] || fail "$label does not carry the how section"
+  [ -n "$what_at" ] || fail "$label does not carry What it is"
+  [ "$get_at" -lt "$how_at" ] && [ "$how_at" -lt "$what_at" ] ||
+    fail "$label does not place the how section between the install block and What it is"
+
+  section=$(tail -c +"$((how_at + 1))" <<<"$body" | head -c "$((what_at - how_at))")
+  h_at=$(offset_of "$section" "<h2>$heading</h2>")
+  art1=$(offset_of "$section" '<svg class="flow-art')
+  p1_at=$(offset_of "$section" "<p>$p1</p>")
+  art2=$(offset_of "$section" '<svg class="flow-art flow-quiet"')
+  p2_at=$(offset_of "$section" "<p>$p2</p>")
+  [ -n "$h_at" ] || fail "$label does not carry the how section's heading"
+  [ -n "$art1" ] || fail "$label does not carry the first drawing"
+  [ -n "$p1_at" ] || fail "$label does not carry the how section's first paragraph"
+  [ -n "$art2" ] || fail "$label does not carry the second drawing"
+  [ -n "$p2_at" ] || fail "$label does not carry the how section's second paragraph"
+  [ "$h_at" -lt "$art1" ] && [ "$art1" -lt "$p1_at" ] && [ "$p1_at" -lt "$art2" ] && [ "$art2" -lt "$p2_at" ] ||
+    fail "$label does not carry the heading, the first drawing and paragraph, then the second drawing and paragraph, in order"
+
+  drawings=$(grep -Eo '<svg class="flow-art[^>]*aria-hidden="true"' <<<"$section" | wc -l | tr -d ' ') || true
+  [ "$drawings" = 2 ] || fail "$label does not carry both drawings as decorative inline SVG"
+  case $section in
+    *'<text'* | *'<title'* | *'<desc'* | *'<image'* | *'<foreignObject'*)
+      fail "$label's drawings carry words, an image or a reference" ;;
+  esac
+}
+
 # A capability page makes the same promises as a landing page and one of its own: it does not depend on
 # the visitor, so it varies by encoding alone and is cacheable like the language pages. Both forms of
 # the address answer the page itself, it travels compressed, and its validator is confirmable.
@@ -182,6 +244,7 @@ expect_capability_page() { # <base> <language/slug> [curl args...]
   shift 2
   body=$(request --fail "$@" "$base/$address/") || fail "/$address/ did not answer"
   case $body in *"<html lang=\"$lang\""*) ;; *) fail "/$address/ did not carry lang=$lang" ;; esac
+  case $body in *'id="how"'*) fail "/$address/ carries the landing page's how section" ;; esac
   expect_self_contained "/$address/" "$body" "/$address/" 0
   expect_icons_declared "/$address/" "$body"
   location=$(header_of location "$@" "$base/$address") || fail "/$address did not answer"
