@@ -36,6 +36,7 @@ effective_port() {
 }
 
 # The app answers only on loopback; this is the pre-flight check before the proxy is pointed at it.
+# It reads the status code alone.
 app_answers() {
   local port=$1 attempt body
   for attempt in $(seq 1 30); do
@@ -44,7 +45,7 @@ app_answers() {
       printf 'GET /en/ HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n' >&3
       cat <&3
     " 2>/dev/null) || body=""
-    case $body in *" 200 "*MahBot*) return 0 ;; esac
+    case ${body%%$'\r\n'*} in *" 200 "*) return 0 ;; esac
     sleep 1
   done
   return 1

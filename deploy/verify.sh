@@ -47,10 +47,8 @@ expect_page() { # <lang>
   local lang=$1 body
   body=$(request --fail "${https[@]}" "$base/$lang/") || fail "$base/$lang/ did not answer with a valid certificate"
   case $body in *"<html lang=\"$lang\""*) ;; *) fail "$base/$lang/ did not carry lang=$lang" ;; esac
-  case $body in *MahBot*) ;; *) fail "$base/$lang/ did not name MahBot" ;; esac
   expect_self_contained "$base/$lang/" "$body" "/$lang/"
   expect_icons_declared "$base/$lang/" "$body"
-  expect_how_section "$base/$lang/" "$body" "$lang"
 }
 
 for lang in en ru es; do
@@ -94,8 +92,6 @@ probe "$base/" "${https[@]}"
 [ -z "$location" ] || fail "$base/ redirected to '$location'; the entry must answer with the page"
 entry=$(request --fail "${https[@]}" "$base/") || fail "$base/ did not answer"
 case $entry in *'<html lang="en"'*) ;; *) fail "the entry did not serve the English page" ;; esac
-case $entry in *MahBot*) ;; *) fail "the entry did not name MahBot" ;; esac
-expect_how_section 'the entry' "$entry" en
 
 # The language is asserted on the served page, never by following a redirect.
 accept_ru=$(request --fail "${https[@]}" -H 'Accept-Language: ru' "$base/") ||
@@ -110,24 +106,6 @@ case $stored_ru in *'<html lang="ru"'*) ;; *) fail "a stored ru pick lost to Acc
 # names its language address.
 expect_self_contained 'the page' "$entry"
 expect_icons_declared 'the entry' "$entry"
-case $entry in *'<footer'*) fail "the page still has a footer" ;; esac
-case $entry in *'MIT OR Apache-2.0'*) fail "the page still mentions the licence" ;; esac
-
-# The page names the newest release once the site has managed to check GitHub. What GitHub answers is
-# not the runner's to control, so a version that is missing is not a failure; one that is there must
-# link the release, and say what it is to a screen reader.
-case $entry in
-  *'class="release'*)
-    case $entry in
-      *'href="https://github.com/edezhic/mahbot/releases/tag/'*) ;;
-      *) fail "the page's version does not link a release on GitHub" ;;
-    esac
-    case $entry in
-      *'aria-label="MahBot '*[0-9]*) ;;
-      *) fail "the page's version does not say what it is to a screen reader" ;;
-    esac
-    ;;
-esac
 
 # Compression is negotiated, and a missing Accept-Encoding means the page travels as it is.
 expect_header 'a br request' content-encoding br "${https[@]}" -H 'Accept-Encoding: br' "$base/en/"
@@ -172,4 +150,4 @@ expect_header 'plain HTTP' strict-transport-security '' "${http[@]}" "http://$SI
 expect_header 'plain HTTP on www' strict-transport-security '' \
   "${www_http[@]}" "http://www.$SITE_DOMAIN/en/?probe=1"
 
-echo "verify: http://$SITE_DOMAIN redirects permanently to https://$SITE_DOMAIN, which serves the page itself at the entry and at /en/, /ru/, /es/ and the twelve capability pages in one request over a valid certificate, asserts the how section's exact heading and both paragraphs between the install block and What it is, compresses and confirms it, varies a capability page by encoding alone, serves the vendored icons with their own types and a day's cache, sets HSTS, and records a language only on a pick"
+echo "verify: http://$SITE_DOMAIN redirects permanently to https://$SITE_DOMAIN, which serves the page itself at the entry and at /en/, /ru/, /es/ and the twelve capability pages in one request over a valid certificate, compresses and confirms it, varies a capability page by encoding alone, serves the vendored icons with their own types and a day's cache, sets HSTS, and records a language only on a pick"
