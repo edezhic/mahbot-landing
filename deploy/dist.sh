@@ -40,6 +40,10 @@ for address in "${pages[@]}"; do
   expect_self_contained "$page" "$body" "/$address/" 0
 done
 
+# The MCP client document names a production address, so a copy of it on any other host would name the
+# wrong client: it is never part of the build output.
+[ ! -e dist/mcp-client.json ] || fail "dist/mcp-client.json must not be part of the build"
+
 # Serve dist/ as plain files with Bun — the only runtime the project requires — and fetch every page
 # and icon the site publishes, so a missing copy cannot pass unnoticed. Plain files serve a directory
 # by its slashed address; the unslashed form is the server's, and smoke.sh checks it.
@@ -66,4 +70,4 @@ for path in "${paths[@]}"; do
   [ "$code" = 200 ] || fail "$path answered $code from plain files, not 200"
 done
 
-echo "dist/: the entry, /en/, /ru/, /es/ and the twelve capability pages carry their styles inside them, the landing pages their one script, and every page declares both icons; every page and icon answers from plain files"
+echo "dist/: the entry, /en/, /ru/, /es/ and the twelve capability pages carry their styles inside them, the landing pages their one script, and every page declares both icons; every page and icon answers from plain files, and the MCP client document is not part of the build"

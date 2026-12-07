@@ -20,6 +20,9 @@ the project has no dependencies, so a fresh clone needs nothing installed first.
 - `RELEASE_API` — where the page's version comes from, default GitHub's newest release of the product;
   `RELEASE_INTERVAL_MS` — how often it is asked, default five minutes. The smoke test points both at a
   stub, so a new release and a failed check are exercised without a network.
+- `MCP_CLIENT_URL` — where the MCP client document is fetched from, default `mcp-client.json` on the
+  product repository's `main` branch; `MCP_CLIENT_INTERVAL_MS` — how often it is re-fetched, default
+  three minutes. The smoke test points both at its stub too.
 
 `server.ts` is both the local server and the deployment entry: the pages and icons are compiled into it,
 so `bun build --compile server.ts` produces a single self-contained binary that needs no files beside it
@@ -53,14 +56,15 @@ The install block follows the request's `User-Agent`: a Windows client gets the 
 macOS or Linux client the shell command, and everyone else — phones, tablets, robots, a missing or unrecognised
 agent — both.
 
-Served by any plain static file server, `dist/` is the whole site but one thing: `/` shows the English page,
+Served by any plain static file server, `dist/` is the whole site but two things: `/` shows the English page,
 every language stays reachable through the switcher, the twelve capability pages answer at their slashed
 addresses, and a pick simply opens that language's page — plain files ignore the marker and cannot record a
 choice. Plain files cannot pick a command either, so `dist/` always carries both, and each page's styles and
 copy travel inside it, with the landing pages carrying their one script inside it too; only the icons are
-separate files. What plain files cannot carry is the newest release: that is the running server's knowledge,
-so `dist/` pages show the repository mark alone. Only the binary chooses a language at `/`, compresses,
-validates and names a release; that divergence is deliberate.
+separate files. What plain files cannot carry is the newest release, which is the running server's
+knowledge, and the MCP client document, which names a production address; so `dist/` pages show the
+repository mark alone and no copy of the document exists there. Only the binary chooses a language at `/`,
+compresses, validates, names a release and passes the document through; that divergence is deliberate.
 
 ## Icons
 
@@ -135,6 +139,39 @@ it varies by the user agent as well as the coding; a capability page carries no 
 same for everyone, so it varies by the encoding alone and is cacheable like the language pages. Page views
 set no cookie. The icons are served as stored, never compressed, and carry no validator.
 
+## The MCP client document
+
+An MCP authorisation server reads one document from this site to identify MahBot as a client, and it is not
+a page: `https://mahbot.com/mcp-client.json` is the product's own file, passed through. It is the exact path
+and nothing else — `/mcp-client.json/` is a `404` — and the apex answers it directly, with no redirect to
+`www` or to a language version. It is not linked from any page, belongs to no language and ignores the
+language cookie.
+
+The bytes are the product repository's `mcp-client.json` on `main` —
+`https://raw.githubusercontent.com/edezhic/mahbot/main/mcp-client.json` — served exactly as they are there:
+nothing is re-serialised, re-indented, re-encoded or given a byte-order mark, and no newline is added
+or removed. The document names its own client by address and callback port, so a byte that differs names
+the wrong client. It answers `application/json` with no parameter, `Cache-Control: public, max-age=120` and
+a validator over the bytes, so a repeat visit inside two minutes needs no request and a later one is
+confirmed with a `304` instead of the document.
+
+The running site keeps its own copy and re-fetches it every three minutes, the way it follows the newest
+release, so a change in the repository reaches the address within about eight minutes — the file host caches
+the file for five on top of that refresh — and a client holding a copy sees it within about ten. A failed
+fetch changes nothing: an unreachable host, a `404` for a file that moved and an empty body all leave the
+last good copy being served, and the failure is written to the service log once when it begins rather than
+on every attempt, so a file the product has not published yet does not fill the log. A restart fetches at
+once; if that fetch fails the address answers `404` until one succeeds, and that `404` carries
+`Cache-Control: no-cache`, so the moment the document appears a client sees it. There is no
+`Access-Control-Allow-Origin`: the authorisation server reads the document over its own connection, and no
+browser does.
+
+The document is never part of `dist/`, so the static build — and the preview served from it — answers `404`
+for it: the file names a production address, and a copy on any other host would name the wrong client. The
+deploy's live gate asserts nothing about it, because until the product publishes the file the address
+answers `404` and a check there would fail every deploy; the smoke run proves the behaviour against its
+stub instead.
+
 ## Deploy
 
 `.github/workflows/deploy.yml` compiles `server.ts` into one self-contained Linux x86-64 binary and installs or
@@ -151,7 +188,9 @@ capability pages answer and vary by encoding alone, and a page view writes no co
 switcher writes one, for the session only — and a pick on a capability page lands on that page in the
 language it names. The release checks run against a stub the smoke run drives: a published release changes
 every page's validator so no held copy is confirmed, a failing check keeps the pages it last built and
-leaves a line in the log, and a site that has never had a release still starts and serves.
+leaves a line in the log, and a site that has never had a release still starts and serves. The document's
+source is driven the same way: the address answers `404` until the stub publishes a file, then serves its
+bytes exactly, picks up a change, keeps the last copy when the stub answers `404`, and logs the absence once.
 
 The static-site check, build and smoke always run. Server steps run only when the deployment credentials
 are present: with none, the run ends green and the summary says the deploy was skipped. A partial set fails

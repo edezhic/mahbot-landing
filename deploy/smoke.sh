@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Starts the compiled artifact on a port the operating system picks and checks the entry, the pages,
-# the icons, compression, validators, the one response that writes a cookie, and what a new release
-# and a failed release check do to the validators.
+# the icons, compression, validators, the one response that writes a cookie, the MCP client document
+# the site passes through from the product's repository, and what a new release and a failed release
+# check do to the validators.
 # Usage: smoke.sh <binary>
 set -euo pipefail
 
@@ -34,22 +35,39 @@ source "$(dirname "${BASH_SOURCE[0]}")/pages.sh"
 printf 'PORT=8796\nHOST=0.0.0.0\n' > "$work/.env"
 
 # The release check is driven against a stub, so the rebuild a new release causes and what a failed
-# check does are deterministic and offline. The stub answers with the status and the body its two
-# files hold, read afresh on every request. It starts failing, so the site starts with no version and
-# the arrival of the first release is a change the validators show.
+# check does are deterministic and offline. The stub answers with the status and the body its files
+# hold, read afresh on every request: the release's and the MCP client document's. It starts failing,
+# so the site starts with no version and the arrival of the first release is a change the validators
+# show; the document starts missing, as it is in the product repository today.
 mkdir "$work/stub"
-printf '500\n' > "$work/stub/status"
-printf '{"tag_name":"v9.9.9","html_url":"https://github.com/edezhic/mahbot/releases/tag/v9.9.9"}\n' \
-  > "$work/stub/body"
+
+# The stub reads its files on every request, so a file is replaced by a rename: the site must never
+# see a truncated status or an empty body, which would be a failure it would rightly report.
+publish() { # <file>; the content on stdin
+  cat > "$work/stub/.$1.tmp"
+  mv "$work/stub/.$1.tmp" "$work/stub/$1"
+}
+
+printf '500\n' | publish status
+publish body <<'JSON'
+{"tag_name":"v9.9.9","html_url":"https://github.com/edezhic/mahbot/releases/tag/v9.9.9"}
+JSON
+printf '404\n' | publish mcp-status
+# A placeholder, never served: the stub answers 404 until the document is published below.
+publish mcp-body <<'JSON'
+{"client_id":"not published yet"}
+JSON
 (
   cd "$work/stub"
   exec bun -e '
     const server = Bun.serve({
       port: 0,
       hostname: "127.0.0.1",
-      async fetch() {
-        const status = Number((await Bun.file("status").text()).trim());
-        return new Response(await Bun.file("body").text(), {
+      async fetch(request) {
+        const prefix = new URL(request.url).pathname === "/mcp-client.json" ? "mcp-" : "";
+        const status = Number((await Bun.file(prefix + "status").text()).trim());
+        // The body is the file itself, so the bytes a client receives can be compared with it.
+        return new Response(Bun.file(prefix + "body"), {
           status,
           headers: { "content-type": "application/json" },
         });
@@ -74,7 +92,8 @@ done
 # PORT=0 asks the operating system for a free port, so a stale server holding the default one cannot
 # make the checks measure the wrong process.
 ( cd "$work" && exec env -u HOST PORT=0 RELEASE_API="http://127.0.0.1:$stub_port/releases/latest" \
-  RELEASE_INTERVAL_MS=200 "$binary" ) >"$work/server.log" 2>&1 &
+  RELEASE_INTERVAL_MS=200 MCP_CLIENT_URL="http://127.0.0.1:$stub_port/mcp-client.json" \
+  MCP_CLIENT_INTERVAL_MS=200 "$binary" ) >"$work/server.log" 2>&1 &
 pid=$!
 
 for _ in $(seq 1 40); do
@@ -101,12 +120,23 @@ base="http://127.0.0.1:$port"
 # The Windows user agent is named once: the install variant it selects has a validator of its own.
 windows='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36'
 
+# The product has not published the MCP client document yet: the address is not there, answers 404
+# rather than a redirect or an empty document, and says that 404 must not be cached, so the moment the
+# file appears a client sees it. Only the exact path is the document.
+missing=$(request -o /dev/null -w '%{http_code} %{redirect_url} %header{cache-control}' "$base/mcp-client.json") ||
+  fail "/mcp-client.json did not answer"
+[ "$missing" = "404  no-cache" ] || fail "/mcp-client.json answered '$missing' before the document existed"
+for path in /mcp-client.json/ /mcp-client.json/extra; do
+  missing=$(request -o /dev/null -w '%{http_code}' "$base$path") || fail "$path did not answer"
+  [ "$missing" = "404" ] || fail "$path answered $missing, not 404"
+done
+
 # The first release reaches the site shortly after it starts serving, and every page is rebuilt around
 # it. Waiting for the validator to move means every validator below is measured on settled pages, and
 # the rebuild cannot land between two requests of a check.
 settled=$(header_of etag -H 'Accept-Encoding: br' "$base/en/") || fail "/en/ did not answer"
 [ -n "$settled" ] || fail "/en/ sent no ETag"
-printf '200\n' > "$work/stub/status"
+printf '200\n' | publish status
 for _ in $(seq 1 80); do
   etag=$(header_of etag -H 'Accept-Encoding: br' "$base/en/") || fail "/en/ did not answer"
   [ "$etag" != "$settled" ] && break
@@ -201,8 +231,9 @@ for address in "${addresses[@]}"; do
   etag=$(header_of etag -H 'Accept-Encoding: br' "$base/$address/") || fail "/$address/ did not answer"
   held+=("$etag")
 done
-printf '{"tag_name":"v9.9.10","html_url":"https://github.com/edezhic/mahbot/releases/tag/v9.9.10"}\n' \
-  > "$work/stub/body"
+publish body <<'JSON'
+{"tag_name":"v9.9.10","html_url":"https://github.com/edezhic/mahbot/releases/tag/v9.9.10"}
+JSON
 for index in "${!addresses[@]}"; do
   address=${addresses[$index]}
   status=""
@@ -222,7 +253,7 @@ expect_confirmation '/en/' -H 'Accept-Encoding: br' "$base/en/"
 # from where this step leaves it, because the stub failed once before the first release.
 kept=$(header_of etag -H 'Accept-Encoding: br' "$base/en/") || fail "/en/ did not answer"
 mark=$(wc -c < "$work/server.log")
-printf '500\n' > "$work/stub/status"
+printf '500\n' | publish status
 sleep 1
 status=$(request --fail -o /dev/null -w '%{http_code}' "$base/en/") || fail "/en/ did not answer"
 [ "$status" = "200" ] || fail "/en/ answered $status after a failed check"
@@ -234,6 +265,102 @@ for _ in $(seq 1 40); do
   sleep 0.25
 done
 logged || fail "a failed check left no line in the service log"
+
+# The document is the product's file, passed through untouched: published in the stub now, it appears
+# at the address on the site's own refresh with the same bytes — same length, same newlines, same
+# non-ASCII characters — as application/json with no parameter, and with a validator.
+publish mcp-body <<'JSON'
+{"client_id":"https://mahbot.com/mcp-client.json","client_name":"MahBot — помощник","redirect_uris":["http://127.0.0.1:33418/callback"],"token_endpoint_auth_method":"none"}
+JSON
+printf '200\n' | publish mcp-status
+served=""
+for _ in $(seq 1 80); do
+  served=$(request -o /dev/null -w '%{http_code}' "$base/mcp-client.json") || fail "/mcp-client.json did not answer"
+  [ "$served" = "200" ] && break
+  sleep 0.25
+done
+[ "$served" = "200" ] || fail "/mcp-client.json answered $served after the document was published"
+
+# The absence was one state change, so it is one line in the log, not one per attempt.
+absent=$(grep -c 'mcp-client.json unavailable' "$work/server.log" || true)
+[ "$absent" = "1" ] || fail "the absent document was logged $absent times, not once"
+
+answered=$(request -o /dev/null -w '%{http_code} %{content_type} %{redirect_url} %header{cache-control}' \
+  "$base/mcp-client.json") || fail "/mcp-client.json did not answer"
+[ "$answered" = "200 application/json  public, max-age=120" ] || fail "/mcp-client.json answered '$answered'"
+request --fail -o "$work/mcp-client.json" "$base/mcp-client.json" || fail "/mcp-client.json did not answer"
+cmp -s "$work/mcp-client.json" "$work/stub/mcp-body" ||
+  fail "the document served is not the repository's file, byte for byte"
+cp "$work/stub/mcp-body" "$work/published.json"
+
+# Only the exact path is the document, now that there is one to serve.
+for path in /mcp-client.json/ /mcp-client.json/extra; do
+  missing=$(request -o /dev/null -w '%{http_code}' "$base$path") || fail "$path did not answer"
+  [ "$missing" = "404" ] || fail "$path answered $missing, not 404"
+done
+
+# The document is the product's, not the site's: it is not cross-origin content and belongs to no
+# language, so it carries no CORS header and a stored pick leaves it alone.
+etag=$(header_of etag "$base/mcp-client.json") || fail "/mcp-client.json did not answer"
+[ -n "$etag" ] || fail "/mcp-client.json sent no ETag"
+expect_header '/mcp-client.json' access-control-allow-origin '' "$base/mcp-client.json"
+picked=$(header_of etag -H 'Cookie: lang-choice=ru' -H 'Accept-Language: ru' "$base/mcp-client.json") ||
+  fail "/mcp-client.json did not answer with a stored pick"
+[ "$picked" = "$etag" ] || fail "a stored language pick changed the document"
+
+# A repeat request is confirmed with an empty 304 that still describes the body.
+confirmed=$(request -o /dev/null -w '%{http_code} %{size_download} %header{etag} %header{content-type}' \
+  -H "If-None-Match: $etag" "$base/mcp-client.json") || fail "/mcp-client.json did not answer"
+[ "$confirmed" = "304 0 $etag application/json" ] ||
+  fail "/mcp-client.json answered '$confirmed' to its own validator, not 304 with no body"
+
+# A change in the repository reaches the address on the site's own refresh, with nobody touching the
+# site, and the validator moves with the bytes.
+publish mcp-body <<'JSON'
+{"client_id":"https://mahbot.com/mcp-client.json","client_name":"MahBot — помощник","redirect_uris":["http://127.0.0.1:33419/callback"],"token_endpoint_auth_method":"none"}
+JSON
+for _ in $(seq 1 80); do
+  request --fail -o "$work/mcp-client.json" "$base/mcp-client.json" || fail "/mcp-client.json did not answer"
+  cmp -s "$work/mcp-client.json" "$work/stub/mcp-body" && break
+  sleep 0.25
+done
+cmp -s "$work/mcp-client.json" "$work/stub/mcp-body" ||
+  fail "a change in the repository never reached the address"
+moved=$(header_of etag "$base/mcp-client.json") || fail "/mcp-client.json did not answer"
+[ "$moved" != "$etag" ] || fail "the document's validator did not move with its bytes"
+cp "$work/stub/mcp-body" "$work/published.json"
+
+# A 404 from the file host — the file moved, or was never there — is a failed fetch, not a reason to
+# drop the copy: the failure is logged once more, and the last good bytes keep being served.
+printf '404\n' | publish mcp-status
+absent_is() { [ "$(grep -c 'mcp-client.json unavailable' "$work/server.log" || true)" = "$1" ]; }
+served_is() { [ "$(grep -c ' bytes$' "$work/server.log" || true)" = "$1" ]; }
+for _ in $(seq 1 40); do
+  absent_is 2 && break
+  sleep 0.25
+done
+absent_is 2 || fail "a 404 from the file host was not logged as a failed fetch"
+status=$(request -o /dev/null -w '%{http_code}' "$base/mcp-client.json") || fail "/mcp-client.json did not answer"
+[ "$status" = "200" ] || fail "/mcp-client.json answered $status after a 404 from the file host"
+request --fail -o "$work/mcp-client.json" "$base/mcp-client.json" || fail "/mcp-client.json did not answer"
+cmp -s "$work/mcp-client.json" "$work/published.json" || fail "a failed fetch replaced the document"
+
+# The file host answering again recovers the copy, and an empty body is a failed fetch too, not an
+# empty document: the last good bytes keep being served.
+printf '200\n' | publish mcp-status
+for _ in $(seq 1 40); do
+  served_is 3 && break
+  sleep 0.25
+done
+served_is 3 || fail "the file host answering again was not logged as a recovery"
+printf '' | publish mcp-body
+for _ in $(seq 1 40); do
+  absent_is 3 && break
+  sleep 0.25
+done
+absent_is 3 || fail "an empty document was not treated as a failed fetch"
+request --fail -o "$work/mcp-client.json" "$base/mcp-client.json" || fail "/mcp-client.json did not answer"
+cmp -s "$work/mcp-client.json" "$work/published.json" || fail "an empty document replaced the copy"
 
 # A language address is briefly fresh; the entry, whose language depends on the visitor, is
 # confirmed on every visit. Both declare every input that shapes the response.
@@ -352,11 +479,13 @@ posted=$(request -o /dev/null -w '%{http_code}' -X POST -H 'If-None-Match: *' "$
 [ "$posted" != "304" ] || fail "a conditional POST was answered 304"
 
 # A site whose release check has never succeeded still serves: with GitHub out of reach it starts,
-# answers the page, and leaves the failure in the service log.
+# answers the page, and leaves the failure in the service log. The document's source is out of reach
+# too, so the address answers 404 until a fetch succeeds — the one case a good copy can be missing.
 kill "$pid" 2>/dev/null || true
 wait "$pid" 2>/dev/null || true
 ( cd "$work" && exec env -u HOST PORT=0 RELEASE_API="http://127.0.0.1:1/releases/latest" \
-  RELEASE_INTERVAL_MS=200 "$binary" ) >"$work/server.log" 2>&1 &
+  MCP_CLIENT_URL="http://127.0.0.1:1/mcp-client.json" RELEASE_INTERVAL_MS=200 \
+  MCP_CLIENT_INTERVAL_MS=200 "$binary" ) >"$work/server.log" 2>&1 &
 pid=$!
 
 for _ in $(seq 1 40); do
@@ -378,11 +507,52 @@ base="http://127.0.0.1:$port"
 
 status=$(request --fail -o /dev/null -w '%{http_code}' "$base/en/") || fail "/en/ did not answer without a release"
 [ "$status" = "200" ] || fail "/en/ answered $status without a release"
+missing=$(request -o /dev/null -w '%{http_code} %header{cache-control}' "$base/mcp-client.json") ||
+  fail "/mcp-client.json did not answer without a document"
+[ "$missing" = "404 no-cache" ] || fail "/mcp-client.json answered '$missing' with its source out of reach"
 for _ in $(seq 1 40); do
   grep -q 'release check failed' "$work/server.log" && break
   sleep 0.25
 done
 grep -q 'release check failed' "$work/server.log" ||
   fail "an unreachable GitHub left no line in the service log"
+for _ in $(seq 1 40); do
+  grep -q 'mcp-client.json unavailable' "$work/server.log" && break
+  sleep 0.25
+done
+grep -q 'mcp-client.json unavailable' "$work/server.log" ||
+  fail "an unreachable file host left no line in the service log"
 
-echo "the compiled artifact ignored a .env in its working directory, served the page itself at / and /en/, /ru/, /es/ in one request, chose the language by precedence, negotiated compression for every page, validated and confirmed the exact variant, served the twelve capability pages and varied them by encoding alone, kept a pick on the page it was made on, served the vendored icons with their own types and a day's cache, refused every method but GET and HEAD, wrote the language cookie only on a pick, rebuilt every page around a new release so no held validator was confirmed, kept the last version and logged the failure when the check failed, and started and served with GitHub out of reach"
+# A restart fetches the document at once rather than on the first interval: the interval here is a
+# minute, and the address answers within seconds of the startup line.
+publish mcp-body < "$work/published.json"
+kill "$pid" 2>/dev/null || true
+wait "$pid" 2>/dev/null || true
+( cd "$work" && exec env -u HOST PORT=0 RELEASE_API="http://127.0.0.1:1/releases/latest" \
+  MCP_CLIENT_URL="http://127.0.0.1:$stub_port/mcp-client.json" RELEASE_INTERVAL_MS=200 \
+  MCP_CLIENT_INTERVAL_MS=60000 "$binary" ) >"$work/server.log" 2>&1 &
+pid=$!
+
+for _ in $(seq 1 40); do
+  grep -q 'MahBot landing on ' "$work/server.log" 2>/dev/null && break
+  sleep 0.25
+done
+startup=$(grep -m1 'MahBot landing on ' "$work/server.log" || true)
+if [[ $startup =~ ^MahBot\ landing\ on\ http://127\.0\.0\.1:([0-9]+)/$ ]]; then
+  base="http://127.0.0.1:${BASH_REMATCH[1]}"
+else
+  cat "$work/server.log" >&2
+  fail "the artifact did not start for the restart check"
+fi
+served=""
+for _ in $(seq 1 20); do
+  served=$(request -o /dev/null -w '%{http_code}' "$base/mcp-client.json") || fail "/mcp-client.json did not answer"
+  [ "$served" = "200" ] && break
+  sleep 0.25
+done
+[ "$served" = "200" ] || fail "a restart answered $served, not the document fetched at once"
+request --fail -o "$work/mcp-client.json" "$base/mcp-client.json" || fail "/mcp-client.json did not answer"
+cmp -s "$work/mcp-client.json" "$work/published.json" ||
+  fail "a restart served something other than the repository's file"
+
+echo "the compiled artifact ignored a .env in its working directory, served the page itself at / and /en/, /ru/, /es/ in one request, chose the language by precedence, negotiated compression for every page, validated and confirmed the exact variant, served the twelve capability pages and varied them by encoding alone, kept a pick on the page it was made on, served the vendored icons with their own types and a day's cache, refused every method but GET and HEAD, wrote the language cookie only on a pick, rebuilt every page around a new release so no held validator was confirmed, kept the last version and logged the failure when the check failed, passed the product's MCP client document through at /mcp-client.json byte for byte with a validator, kept it through a 404 and an empty body, fetched it at once on a restart, and started and served with GitHub out of reach"

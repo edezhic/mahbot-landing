@@ -4,6 +4,7 @@ import faviconIco from "./assets/mb-icon.ico" with { type: "file" };
 import tabIcon from "./assets/favicon-32.png" with { type: "file" };
 import appleTouchIcon from "./assets/apple-touch-icon.png" with { type: "file" };
 import { LANGS, PAGES, type Lang, type Page } from "./src/content";
+import { watchClientDocument } from "./src/mcp";
 import { watchRelease, type Release } from "./src/release";
 import { renderCapability, renderPage, STYLES, type Install } from "./src/site";
 
@@ -186,6 +187,12 @@ const ENTRY_CACHE = "private, no-cache";
 /** At the entry the stored pick and the browser's preference decide the language too. */
 const ENTRY_VARY = "Accept-Encoding, User-Agent, Accept-Language, Cookie";
 
+/** The document changes only when the client's identity does, so minutes of freshness cost nothing. */
+const DOCUMENT_CACHE = "public, max-age=120";
+
+/** The document as last fetched successfully; null until the product publishes one. */
+let clientDocument: Variant | null = null;
+
 /**
  * A page, served the same at the entry address and at its own: the bytes and the validator are one,
  * so the two addresses cannot drift apart. Only what describes the choice differs. Nothing is written
@@ -288,6 +295,29 @@ const server = Bun.serve({
       return send(found, lang, PAGE_CACHE, page ? CAPABILITY_VARY : PAGE_VARY, request);
     }
 
+    // The MCP OAuth client document: the product's own file at one fixed address, not a page and not
+    // in any language. It is served exactly as the repository holds it — never compressed, nothing
+    // added — because the document names its own client by address.
+    if (pathname === "/mcp-client.json") {
+      // Before the product publishes the document the address is simply not there, and that answer
+      // must not be cached: the moment the file appears, a client asking for it must see it.
+      if (!clientDocument) {
+        return new Response("Not found\n", {
+          status: 404,
+          headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache" },
+        });
+      }
+      const { body, etag } = clientDocument;
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        ETag: etag,
+        "Cache-Control": DOCUMENT_CACHE,
+        "X-Content-Type-Options": "nosniff",
+      };
+      if (unchanged(request, etag)) return new Response(null, { status: 304, headers });
+      return new Response(body, { headers });
+    }
+
     // The stylesheet the page no longer asks for, kept so an old cached page is not left unstyled.
     if (pathname === "/styles.css") {
       return new Response(STYLES, {
@@ -324,4 +354,10 @@ console.log(`MahBot landing on http://${HOST}:${server.port}/`);
 // check that finds a new release rebuilds the pages the running site serves from then on.
 watchRelease((release) => {
   site = build(release);
+});
+
+// The document follows the product on its own: it is not a release artefact, and a fetch that fails
+// leaves the last copy in place, so the address keeps answering while the file host does not.
+watchClientDocument((body) => {
+  clientDocument = { body, etag: `"mcp-${digest(body)}"` };
 });
