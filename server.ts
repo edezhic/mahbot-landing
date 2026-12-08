@@ -3,6 +3,7 @@ import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import faviconIco from "./assets/mb-icon.ico" with { type: "file" };
 import tabIcon from "./assets/favicon-32.png" with { type: "file" };
 import appleTouchIcon from "./assets/apple-touch-icon.png" with { type: "file" };
+import { readBeacon } from "./src/beacon";
 import { LANGS, PAGES, type Lang, type Page } from "./src/content";
 import { watchClientDocument } from "./src/mcp";
 import { watchRelease, type Release } from "./src/release";
@@ -190,8 +191,34 @@ const ENTRY_VARY = "Accept-Encoding, User-Agent, Accept-Language, Cookie";
 /** The document changes only when the client's identity does, so minutes of freshness cost nothing. */
 const DOCUMENT_CACHE = "public, max-age=120";
 
+/** The beacon's key can rotate, so a client may hold its fingerprint for a minute and no longer. */
+const BEACON_CACHE = "public, max-age=60";
+
 /** The document as last fetched successfully; null until the product publishes one. */
 let clientDocument: Variant | null = null;
+
+/**
+ * A document that is not a page: its bytes as stored, a validator over them and no encoding — the
+ * document's own bytes are what a reader compares against, so they are never re-encoded.
+ */
+function sendDocument(body: Uint8Array, etag: string, cache: string, request: Request): Response {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ETag: etag,
+    "Cache-Control": cache,
+    "X-Content-Type-Options": "nosniff",
+  };
+  // The confirmation repeats everything that describes the body, so no cache pairs them wrong.
+  if (unchanged(request, etag)) return new Response(null, { status: 304, headers });
+  return new Response(body, { headers });
+}
+
+/** Nothing at this address, and whether a cache may keep that answer. */
+function notFound(cache?: string): Response {
+  const headers: Record<string, string> = { "Content-Type": "text/plain; charset=utf-8" };
+  if (cache) headers["Cache-Control"] = cache;
+  return new Response("Not found\n", { status: 404, headers });
+}
 
 /**
  * A page, served the same at the entry address and at its own: the bytes and the validator are one,
@@ -301,21 +328,19 @@ const server = Bun.serve({
     if (pathname === "/mcp-client.json") {
       // Before the product publishes the document the address is simply not there, and that answer
       // must not be cached: the moment the file appears, a client asking for it must see it.
-      if (!clientDocument) {
-        return new Response("Not found\n", {
-          status: 404,
-          headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache" },
-        });
-      }
-      const { body, etag } = clientDocument;
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-        ETag: etag,
-        "Cache-Control": DOCUMENT_CACHE,
-        "X-Content-Type-Options": "nosniff",
-      };
-      if (unchanged(request, etag)) return new Response(null, { status: 304, headers });
-      return new Response(body, { headers });
+      if (!clientDocument) return notFound("no-cache");
+      return sendDocument(clientDocument.body, clientDocument.etag, DOCUMENT_CACHE, request);
+    }
+
+    // The network beacon's address and key fingerprint, written by the beacon's own deployment to a
+    // file on this machine. Like the client document it is passed on as the file holds it, so it is
+    // never compressed and declares nothing it varies by.
+    if (pathname === "/beacon.json") {
+      const body = readBeacon();
+      // A missing, unreadable or unusable file is no document: the answer must not be stored, so the
+      // moment the beacon writes the file, a client asking for it sees it.
+      if (!body) return notFound("no-store");
+      return sendDocument(body, `"beacon-${digest(body)}"`, BEACON_CACHE, request);
     }
 
     // The stylesheet the page no longer asks for, kept so an old cached page is not left unstyled.
@@ -341,10 +366,7 @@ const server = Bun.serve({
       });
     }
 
-    return new Response("Not found\n", {
-      status: 404,
-      headers: { "Content-Type": "text/plain; charset=utf-8" },
-    });
+    return notFound();
   },
 });
 

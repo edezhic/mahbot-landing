@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Starts the compiled artifact on a port the operating system picks and checks the entry, the pages,
 # the icons, compression, validators, the one response that writes a cookie, the MCP client document
-# the site passes through from the product's repository, and what a new release and a failed release
-# check do to the validators.
+# the site passes through from the product's repository, the beacon's document the site reads from a
+# file on the machine, and what a new release and a failed release check do to the validators.
 # Usage: smoke.sh <binary>
 set -euo pipefail
 
@@ -93,7 +93,7 @@ done
 # make the checks measure the wrong process.
 ( cd "$work" && exec env -u HOST PORT=0 RELEASE_API="http://127.0.0.1:$stub_port/releases/latest" \
   RELEASE_INTERVAL_MS=200 MCP_CLIENT_URL="http://127.0.0.1:$stub_port/mcp-client.json" \
-  MCP_CLIENT_INTERVAL_MS=200 "$binary" ) >"$work/server.log" 2>&1 &
+  MCP_CLIENT_INTERVAL_MS=200 BEACON_FILE="$work/beacon.json" "$binary" ) >"$work/server.log" 2>&1 &
 pid=$!
 
 for _ in $(seq 1 40); do
@@ -362,6 +362,123 @@ absent_is 3 || fail "an empty document was not treated as a failed fetch"
 request --fail -o "$work/mcp-client.json" "$base/mcp-client.json" || fail "/mcp-client.json did not answer"
 cmp -s "$work/mcp-client.json" "$work/published.json" || fail "an empty document replaced the copy"
 
+# The beacon's document is written by the beacon's own deployment to a file on this machine, not by
+# this site: with no file yet, the address is not there, answers 404 rather than a redirect or an
+# empty document, and says no cache may keep that answer, so the moment the file appears a client
+# sees it.
+beacon_file="$work/beacon.json"
+missing=$(request -o /dev/null -w '%{http_code} %{redirect_url} %header{cache-control}' "$base/beacon.json") ||
+  fail "/beacon.json did not answer"
+[ "$missing" = "404  no-store" ] || fail "/beacon.json answered '$missing' before the file existed"
+
+# The beacon's deployment writes the file by a rename, so a request never sees a half-written one.
+publish_beacon() { cat > "$beacon_file.tmp" && mv "$beacon_file.tmp" "$beacon_file"; }
+absent_beacon_is() { [ "$(grep -c 'beacon.json absent' "$work/server.log" || true)" = "$1" ]; }
+published_is() { [ "$(grep -c 'beacon.json published' "$work/server.log" || true)" = "$1" ]; }
+rotated_is() { [ "$(grep -c 'beacon.json fingerprint changed' "$work/server.log" || true)" = "$1" ]; }
+
+# The absence is a state, not an event: asking again adds no line, so a machine without a beacon
+# leaves one line rather than one per request.
+for _ in 1 2 3; do
+  request -o /dev/null "$base/beacon.json" || fail "/beacon.json did not answer"
+done
+absent_beacon_is 1 || fail "the absent document was not logged exactly once"
+
+# The bytes are the file's, passed through untouched: nothing is re-serialised, re-indented, given a
+# byte-order mark or a newline. Written without a trailing newline, so an added one would show.
+printf '%s' '{"address":"178.62.30.96:4433","fingerprint":"3f1c0a9b7d2e4f5061728394a5b6c7d8e9f0a1b2c3d4e5f60718293a4b5c6d7e"}' |
+  publish_beacon
+answered=$(request -o /dev/null -w '%{http_code} %{content_type} %{redirect_url} %header{cache-control}' \
+  "$base/beacon.json") || fail "/beacon.json did not answer"
+[ "$answered" = "200 application/json  public, max-age=60" ] || fail "/beacon.json answered '$answered'"
+
+# The bytes a client receives are the file's even when it offers an encoding: the document is never
+# re-encoded, because a reader compares its bytes with the fingerprint it names.
+request --fail -H 'Accept-Encoding: br, gzip' -o "$work/served-beacon.json" "$base/beacon.json" ||
+  fail "/beacon.json did not answer"
+cmp -s "$work/served-beacon.json" "$beacon_file" || fail "the document served is not the file's bytes"
+expect_header '/beacon.json' content-encoding '' -H 'Accept-Encoding: br, gzip' "$base/beacon.json"
+expect_header '/beacon.json' x-content-type-options nosniff "$base/beacon.json"
+expect_header '/beacon.json' vary '' "$base/beacon.json"
+
+# Only the exact path is the document, now that there is one to serve.
+for path in /beacon.json/ /beacon.json/extra; do
+  missing=$(request -o /dev/null -w '%{http_code}' "$base$path") || fail "$path did not answer"
+  [ "$missing" = "404" ] || fail "$path answered $missing, not 404"
+done
+
+# The document is the beacon's, not the site's: it belongs to no language and carries no CORS header.
+etag=$(header_of etag "$base/beacon.json") || fail "/beacon.json did not answer"
+[ -n "$etag" ] || fail "/beacon.json sent no ETag"
+expect_header '/beacon.json' access-control-allow-origin '' "$base/beacon.json"
+picked=$(header_of etag -H 'Cookie: lang-choice=ru' -H 'Accept-Language: ru' "$base/beacon.json") ||
+  fail "/beacon.json did not answer with a stored pick"
+[ "$picked" = "$etag" ] || fail "a stored language pick changed the document"
+
+# A repeat request is confirmed with an empty 304 that still describes the body.
+confirmed=$(request -o /dev/null -w '%{http_code} %{size_download} %header{etag} %header{content-type} %header{cache-control}' \
+  -H "If-None-Match: $etag" "$base/beacon.json") || fail "/beacon.json did not answer"
+[ "$confirmed" = "304 0 $etag application/json public, max-age=60" ] ||
+  fail "/beacon.json answered '$confirmed' to its own validator, not 304 with no body"
+published_is 1 || fail "an unchanged document was logged as published again"
+
+# The file is read again when it changes, so a rotation reaches the address with nobody touching the
+# site, and the validator moves with the bytes.
+publish_beacon <<'JSON'
+{"address":"178.62.30.96:4433","fingerprint":"9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d3c2b1a0f9e8d","updated":"2026-12-09"}
+JSON
+request --fail -o "$work/served-beacon.json" "$base/beacon.json" || fail "/beacon.json did not answer"
+cmp -s "$work/served-beacon.json" "$beacon_file" || fail "a change to the file never reached the address"
+moved=$(header_of etag "$base/beacon.json") || fail "/beacon.json did not answer"
+[ "$moved" != "$etag" ] || fail "the document's validator did not move with its bytes"
+rotated_is 1 || fail "a changed fingerprint was not logged as a change"
+
+# A file that is gone is a document that is gone: the copy read before it must not outlive it, and
+# the answer must not be stored, so the file's return is seen at once.
+rm -f "$beacon_file"
+missing=$(request -o /dev/null -w '%{http_code} %header{cache-control}' "$base/beacon.json") ||
+  fail "/beacon.json did not answer after the file was removed"
+[ "$missing" = "404 no-store" ] || fail "/beacon.json answered '$missing' after the file was removed"
+absent_beacon_is 2 || fail "the document's disappearance was not logged as a change"
+
+# A file that cannot be read is no document either: something in its place that is not a file at all
+# is refused rather than served.
+mkdir "$beacon_file"
+missing=$(request -o /dev/null -w '%{http_code} %header{cache-control}' "$base/beacon.json") ||
+  fail "/beacon.json did not answer for an unreadable file"
+[ "$missing" = "404 no-store" ] || fail "/beacon.json answered '$missing' for an unreadable file"
+rmdir "$beacon_file"
+
+# A file that is not the object the beacon writes is no document at all, and no last-known-good copy
+# stands in for it: an empty object, a list, a missing or mistyped field and a broken file all answer
+# 404, and that 404 is never stored.
+for broken in '{}' '[]' 'null' 'not json' '{"fingerprint":"3f1c"}' '{"address":1,"fingerprint":"3f1c"}'; do
+  printf '%s' "$broken" | publish_beacon
+  missing=$(request -o /dev/null -w '%{http_code} %header{cache-control}' "$base/beacon.json") ||
+    fail "/beacon.json did not answer for '$broken'"
+  [ "$missing" = "404 no-store" ] || fail "/beacon.json answered '$missing' for '$broken'"
+done
+# Bytes that are not UTF-8 are not a document either: the decoder refuses them rather than guessing.
+printf '{"address":"\xff","fingerprint":"3f1c"}' | publish_beacon
+missing=$(request -o /dev/null -w '%{http_code}' "$base/beacon.json") ||
+  fail "/beacon.json did not answer for invalid bytes"
+[ "$missing" = "404" ] || fail "/beacon.json answered $missing for invalid bytes"
+
+# The file's return is seen at once, without a restart, and the bytes are again the file's.
+publish_beacon <<'JSON'
+{"address":"178.62.30.96:4433","fingerprint":"9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d3c2b1a0f9e8d","updated":"2026-12-09"}
+JSON
+served=$(request -o /dev/null -w '%{http_code}' "$base/beacon.json") || fail "/beacon.json did not answer"
+[ "$served" = "200" ] || fail "/beacon.json answered $served after the file was written again"
+request --fail -o "$work/served-beacon.json" "$base/beacon.json" || fail "/beacon.json did not answer"
+cmp -s "$work/served-beacon.json" "$beacon_file" || fail "the document served is not the file's bytes"
+published_is 2 || fail "the document's return was not logged as a change"
+
+# One line per state change and none per request, and no line ends with a byte count — the smoke run
+# counts the lines that do to follow the client document.
+absent_beacon_is 2 || fail "the absent document was not logged once per state change"
+served_is 3 || fail "the beacon's log lines changed the byte-count lines"
+
 # A language address is briefly fresh; the entry, whose language depends on the visitor, is
 # confirmed on every visit. Both declare every input that shapes the response.
 expect_header '/en/' cache-control 'private, max-age=60, must-revalidate' "$base/en/"
@@ -485,7 +602,7 @@ kill "$pid" 2>/dev/null || true
 wait "$pid" 2>/dev/null || true
 ( cd "$work" && exec env -u HOST PORT=0 RELEASE_API="http://127.0.0.1:1/releases/latest" \
   MCP_CLIENT_URL="http://127.0.0.1:1/mcp-client.json" RELEASE_INTERVAL_MS=200 \
-  MCP_CLIENT_INTERVAL_MS=200 "$binary" ) >"$work/server.log" 2>&1 &
+  MCP_CLIENT_INTERVAL_MS=200 BEACON_FILE="$work/no-beacon.json" "$binary" ) >"$work/server.log" 2>&1 &
 pid=$!
 
 for _ in $(seq 1 40); do
@@ -530,7 +647,7 @@ kill "$pid" 2>/dev/null || true
 wait "$pid" 2>/dev/null || true
 ( cd "$work" && exec env -u HOST PORT=0 RELEASE_API="http://127.0.0.1:1/releases/latest" \
   MCP_CLIENT_URL="http://127.0.0.1:$stub_port/mcp-client.json" RELEASE_INTERVAL_MS=200 \
-  MCP_CLIENT_INTERVAL_MS=60000 "$binary" ) >"$work/server.log" 2>&1 &
+  MCP_CLIENT_INTERVAL_MS=60000 BEACON_FILE="$work/no-beacon.json" "$binary" ) >"$work/server.log" 2>&1 &
 pid=$!
 
 for _ in $(seq 1 40); do
@@ -555,4 +672,4 @@ request --fail -o "$work/mcp-client.json" "$base/mcp-client.json" || fail "/mcp-
 cmp -s "$work/mcp-client.json" "$work/published.json" ||
   fail "a restart served something other than the repository's file"
 
-echo "the compiled artifact ignored a .env in its working directory, served the page itself at / and /en/, /ru/, /es/ in one request, chose the language by precedence, negotiated compression for every page, validated and confirmed the exact variant, served the twelve capability pages and varied them by encoding alone, kept a pick on the page it was made on, served the vendored icons with their own types and a day's cache, refused every method but GET and HEAD, wrote the language cookie only on a pick, rebuilt every page around a new release so no held validator was confirmed, kept the last version and logged the failure when the check failed, passed the product's MCP client document through at /mcp-client.json byte for byte with a validator, kept it through a 404 and an empty body, fetched it at once on a restart, and started and served with GitHub out of reach"
+echo "the compiled artifact ignored a .env in its working directory, served the page itself at / and /en/, /ru/, /es/ in one request, chose the language by precedence, negotiated compression for every page, validated and confirmed the exact variant, served the twelve capability pages and varied them by encoding alone, kept a pick on the page it was made on, served the vendored icons with their own types and a day's cache, refused every method but GET and HEAD, wrote the language cookie only on a pick, rebuilt every page around a new release so no held validator was confirmed, kept the last version and logged the failure when the check failed, passed the product's MCP client document through at /mcp-client.json byte for byte with a validator, kept it through a 404 and an empty body, fetched it at once on a restart, published the beacon's document at /beacon.json from the file on the machine byte for byte and never re-encoded, followed a rotation without a restart, answered 404 with no-store while that file was missing, unusable or gone and logged each state change once, and started and served with GitHub out of reach"

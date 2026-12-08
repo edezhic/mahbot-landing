@@ -23,6 +23,9 @@ the project has no dependencies, so a fresh clone needs nothing installed first.
 - `MCP_CLIENT_URL` — where the MCP client document is fetched from, default `mcp-client.json` on the
   product repository's `main` branch; `MCP_CLIENT_INTERVAL_MS` — how often it is re-fetched, default
   three minutes. The smoke test points both at its stub too.
+- `BEACON_FILE` — the file the beacon's document is read from, default
+  `/var/lib/mahbot-peers/beacon.json`. The smoke test points it at a file in its working directory, so
+  the address is exercised without a beacon on the machine.
 
 `server.ts` is both the local server and the deployment entry: the pages and icons are compiled into it,
 so `bun build --compile server.ts` produces a single self-contained binary that needs no files beside it
@@ -56,15 +59,16 @@ The install block follows the request's `User-Agent`: a Windows client gets the 
 macOS or Linux client the shell command, and everyone else — phones, tablets, robots, a missing or unrecognised
 agent — both.
 
-Served by any plain static file server, `dist/` is the whole site but two things: `/` shows the English page,
+Served by any plain static file server, `dist/` is the whole site but three things: `/` shows the English page,
 every language stays reachable through the switcher, the twelve capability pages answer at their slashed
 addresses, and a pick simply opens that language's page — plain files ignore the marker and cannot record a
 choice. Plain files cannot pick a command either, so `dist/` always carries both, and each page's styles and
 copy travel inside it, with the landing pages carrying their one script inside it too; only the icons are
 separate files. What plain files cannot carry is the newest release, which is the running server's
-knowledge, and the MCP client document, which names a production address; so `dist/` pages show the
-repository mark alone and no copy of the document exists there. Only the binary chooses a language at `/`,
-compresses, validates, names a release and passes the document through; that divergence is deliberate.
+knowledge, and the two documents the server publishes beside the pages — the MCP client document, which names
+a production address, and the beacon's document, read from a file on the machine; so `dist/` pages show the
+repository mark alone and no copy of either document exists there. Only the binary chooses a language at `/`,
+compresses, validates, names a release and passes the documents through; that divergence is deliberate.
 
 ## Icons
 
@@ -172,6 +176,53 @@ deploy's live gate asserts nothing about it, because until the product publishes
 answers `404` and a check there would fail every deploy; the smoke run proves the behaviour against its
 stub instead.
 
+## The beacon's document
+
+A network client of MahBot needs two things before it can reach the beacon and trust it: the address the
+beacon listens on and the fingerprint of its key. This site publishes them at
+`https://mahbot.com/beacon.json` — the exact path and nothing else, so `/beacon.json/` is a `404` — and the
+apex answers it directly, with no redirect to `www` or to a language version. It is not linked from any
+page, belongs to no language and ignores the language cookie.
+
+The site neither generates, derives nor stores the document: the beacon's own deployment writes
+`/var/lib/mahbot-peers/beacon.json` on the same machine, atomically and world-readable, and the site reads
+that file and passes its bytes on exactly as they are — nothing is re-serialised, re-indented, re-encoded or
+given a byte-order mark, and no newline is added or removed, because a re-serialised document would change
+what the fingerprint means. The file holds a JSON object with the beacon's address — a literal IPv4 address
+and port, no scheme and no path — and the fingerprint, 64 lower-case hexadecimal characters:
+
+```json
+{"address":"178.62.30.96:4433","fingerprint":"64 lower-case hexadecimal characters"}
+```
+
+Any other field is passed through untouched, and the values are not checked: an address that is not an IPv4
+and port is still served, because that is the beacon's business, not this site's. The file is `0644` in a
+`0755` directory the beacon's deploy account owns, so the site's service reads it as any other unprivileged
+reader would: its sandbox stays as it is, with no exception and no shared account. The file is read on each
+request behind an in-memory copy keyed on its modification time and size, so a new document reaches the
+address on the next request — no restart and no deploy. It is small by the writer's contract and is read
+whole, with no limit of this site's own. It answers `application/json` with no parameter,
+`Cache-Control: public, max-age=60` and a validator over the bytes, so a repeat visit inside a minute needs
+no request and a later one is confirmed with a `304` instead of the document. A client may hold a
+fingerprint for up to a minute after a key rotation, which is what a minute of freshness costs. It is never
+compressed and declares no `Vary`, and it carries no `Access-Control-Allow-Origin`: the network client
+reads the document over its own connection, and no browser does.
+
+A file that is missing, unreadable, or not that JSON object — an empty object, a list, a field of the wrong
+type, bytes that are not UTF-8 — is no document at all, and the address answers `404` with
+`Cache-Control: no-store`. There is no last-known-good copy, because a client verifying against a
+fingerprint of a key that no longer exists is worse off than one that has nothing. The absence is normal
+rather than an error: a machine without a beacon serves every page exactly as it does today, and the
+service log gains one line when the state changes — the document appearing, its fingerprint changing, it
+disappearing — not one per request. So on a host with no beacon the address answers `404` until the
+beacon's own deployment first writes the file; that is the expected state, not a defect, and the deploy's
+live gate asserts nothing about the address for that reason. The smoke run proves the behaviour offline,
+pointing `BEACON_FILE` at a file in its working directory.
+
+The document is never part of `dist/`, so the static build — and the preview served from it — answers `404`
+for it, and this repository never holds a copy. A release built before this route existed answers `404`
+too, so a rollback takes the address away; that is expected, not a regression.
+
 ## Deploy
 
 `.github/workflows/deploy.yml` compiles `server.ts` into one self-contained Linux x86-64 binary and installs or
@@ -191,6 +242,9 @@ every page's validator so no held copy is confirmed, a failing check keeps the p
 leaves a line in the log, and a site that has never had a release still starts and serves. The document's
 source is driven the same way: the address answers `404` until the stub publishes a file, then serves its
 bytes exactly, picks up a change, keeps the last copy when the stub answers `404`, and logs the absence once.
+The beacon's document is proven from a file in the smoke run's own directory: the address answers `404` with
+`no-store` until that file is there, then serves its bytes exactly and never re-encoded, follows a rotation
+without a restart, and answers `404` again once the file is removed, unreadable or not the document.
 
 The static-site check, build and smoke always run. Server steps run only when the deployment credentials
 are present: with none, the run ends green and the summary says the deploy was skipped. A partial set fails
