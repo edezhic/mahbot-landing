@@ -15,7 +15,7 @@ export const PAGES = ["automations", "software", "documents", "media"] as const;
 export type Page = (typeof PAGES)[number];
 
 /** A capability card: its body, and the link at its foot that leads to its page. */
-export type Block = { title: string; body: string; page: Page; more: string; moreLabel: string };
+type Block = { title: string; body: string; page: Page; more: string; moreLabel: string };
 
 /** A worked example: a short heading and what it produces. */
 type Example = { title: string; text: string };

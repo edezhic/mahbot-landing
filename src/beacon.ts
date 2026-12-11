@@ -1,14 +1,13 @@
 import { readFileSync, statSync, type Stats } from "node:fs";
 
 /**
- * The network beacon's document — the address it listens on and the fingerprint of its key — is
- * written by the beacon's own deployment to a file on the machine, not by this site. The site only
- * reads it and passes the bytes on untouched: a re-serialised document would change what the
- * fingerprint means. Until that deployment writes it, the address is simply not there.
+ * The beacon's document — the address it listens on and the fingerprint of its key — is written by
+ * the beacon's own deployment to a file on this machine. The site passes the bytes on untouched: a
+ * re-serialised document would change what the fingerprint means.
  */
 const FILE = process.env.BEACON_FILE || "/var/lib/mahbot-peers/beacon.json";
 
-/** The bytes last read and the file they came from: a stat is enough to know they are still current. */
+/** The bytes last read and the file they came from: a stat is enough to know they are current. */
 let cached: { modified: number; size: number; body: Uint8Array } | null = null;
 
 /** The fingerprint last served — `undefined` before the first read — so a change is logged once. */
@@ -19,11 +18,7 @@ const reason = (error: unknown) => (error instanceof Error ? error.message : Str
 /** The fingerprint as a log line can carry it: one printable line, whatever the writer wrote. */
 const printable = (value: string) => value.replace(/[^\x20-\x7e]/g, "");
 
-/**
- * Nothing to serve, and why: logged only when the answer changes, so a machine without a beacon
- * leaves one line rather than one per request. The cached bytes go with it — a copy must not outlive
- * the file it was read from.
- */
+/** Nothing to serve, and why: logged only when the answer changes, so an absent file leaves one line. */
 function absent(why: string): null {
   cached = null;
   if (state !== null) {
@@ -35,8 +30,7 @@ function absent(why: string): null {
 
 /**
  * The fingerprint the file names, or null when the bytes are not the document the beacon writes: a
- * JSON object carrying an address and a fingerprint as strings. What the values say is the beacon's
- * business — an address that is not an IPv4 and port is still passed on.
+ * JSON object carrying an address and a fingerprint as strings. The values are the beacon's business.
  */
 function fingerprintOf(body: Uint8Array): string | null {
   let parsed: unknown;
@@ -52,12 +46,10 @@ function fingerprintOf(body: Uint8Array): string | null {
 }
 
 /**
- * The document as the file holds it, read again whenever the file changes — so the beacon's next
- * deployment reaches the address without a restart here — and answered from the last read while the
- * file's modification time and size are unchanged. The read is synchronous, like the rest of the
- * request handler: a small file, and only when it changed. A file that is missing, unreadable or not
- * the document is no document at all: there is no last-known-good copy, because a stale fingerprint
- * is worse than none.
+ * The document as the file holds it, read again whenever the file changes and answered from the last
+ * read while its modification time and size stand. A file that is missing, unreadable or not the
+ * document is no document at all: there is no last-known-good copy, because a stale fingerprint is
+ * worse than none.
  */
 export function readBeacon(): Uint8Array | null {
   let stats: Stats;

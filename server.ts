@@ -7,7 +7,7 @@ import { readBeacon } from "./src/beacon";
 import { LANGS, PAGES, type Lang, type Page } from "./src/content";
 import { watchClientDocument } from "./src/mcp";
 import { watchRelease, type Release } from "./src/release";
-import { renderCapability, renderPage, STYLES, type Install } from "./src/site";
+import { renderCapability, renderPage, type Install } from "./src/site";
 
 const DEFAULT_PORT = 8794;
 const configuredPort = Number(process.env.PORT?.trim() || Number.NaN);
@@ -24,7 +24,7 @@ const ROBOT = /bot|crawler|spider|slurp|headless|lighthouse|curl|wget|python|go-
 
 /**
  * The install command that fits the visitor. Only a desktop system is a confident answer; everyone
- * else gets both commands, because a wrong guess hides the one the visitor needs.
+ * else gets both, because a wrong guess hides the one the visitor needs.
  */
 function installFor(userAgent: string | null): Install {
   if (!userAgent || ROBOT.test(userAgent) || NOT_A_COMPUTER.test(userAgent)) return "both";
@@ -36,10 +36,7 @@ function installFor(userAgent: string | null): Install {
 const isLang = (value: string): value is Lang => (LANGS as readonly string[]).includes(value);
 const isPage = (value: string): value is Page => (PAGES as readonly string[]).includes(value);
 
-/**
- * The pick made in the language switcher. The name is new on purpose: the year-long `lang` cookie
- * that earlier versions wrote on every page view is never read, so it stops counting as a choice.
- */
+/** The preference written by a pick in the switcher; page views never set it. */
 const CHOICE_COOKIE = "lang-choice";
 
 /** The language the visitor picked in the switcher, while the browser still holds that pick. */
@@ -75,7 +72,7 @@ function weighted(header: string | null): { name: string; q: number }[] {
 function preferredLang(header: string | null): Lang | null {
   for (const { name, q } of weighted(header)) {
     if (q <= 0 || name === "*") continue;
-    const match = LANGS.find((lang) => lang === name || lang === name.split("-")[0]);
+    const match = LANGS.find((lang) => lang === name.split("-")[0]);
     if (match) return match;
   }
   return null;
@@ -113,10 +110,9 @@ type Site = {
 };
 
 /**
- * The whole site as it is served, rendered from the release the pages name and compressed once:
- * doing that per request would cost more than the transfer it saves. Every language has every install
- * variant, so the lookup is total. A new release changes every page, so the pages are
- * built again and replace the old ones in one assignment: no request ever sees a half-built site.
+ * The whole site rendered and compressed once: doing that per request would cost more than the
+ * transfer it saves. A new release changes every page, so the site is rebuilt and swapped in one
+ * assignment, and no request sees a half-built one.
  */
 function build(release: Release | null): Site {
   const pages = new Map<Lang, Record<Install, Record<Encoding, Variant>>>();
@@ -141,8 +137,8 @@ function build(release: Release | null): Site {
 let site = build(null);
 
 /**
- * The icons are embedded in the binary: the droplet receives nothing but the binary, so reading them
- * from disk would 404 there. They are separate files, not part of the page, and only a release changes them.
+ * The icons are embedded in the binary, which is all the droplet receives. They are separate files,
+ * not part of any page, and no release changes them.
  */
 const ICON_CACHE = "public, max-age=86400";
 const icons: Record<string, { body: Uint8Array; type: string }> = {
@@ -163,8 +159,7 @@ function negotiate(header: string | null): Encoding {
 
 /**
  * The visitor's own copy of this exact variant is still current: confirm it instead of resending it.
- * The comparison is the weak one of RFC 9110, so a validator an intermediary weakened still matches,
- * and `*` matches anything.
+ * The comparison is the weak one of RFC 9110, and `*` matches anything.
  */
 function unchanged(request: Request, etag: string): boolean {
   const header = request.headers.get("if-none-match");
@@ -174,6 +169,12 @@ function unchanged(request: Request, etag: string): boolean {
     const value = candidate.trim();
     return value === "*" || bare(value) === bare(etag);
   });
+}
+
+/** The stored bytes with the headers that describe them; a matching validator gets an empty 304. */
+function respond(body: Uint8Array, headers: Record<string, string>, request: Request): Response {
+  if (unchanged(request, headers.ETag)) return new Response(null, { status: 304, headers });
+  return new Response(body, { headers });
 }
 
 /** A language address is stable, so a short freshness window makes a repeat visit cost no request. */
@@ -194,23 +195,24 @@ const DOCUMENT_CACHE = "public, max-age=120";
 /** The beacon's key can rotate, so a client may hold its fingerprint for a minute and no longer. */
 const BEACON_CACHE = "public, max-age=60";
 
-/** The document as last fetched successfully; null until the product publishes one. */
+/** The document as last fetched successfully; null until the first fetch succeeds. */
 let clientDocument: Variant | null = null;
 
 /**
- * A document that is not a page: its bytes as stored, a validator over them and no encoding — the
- * document's own bytes are what a reader compares against, so they are never re-encoded.
+ * A document that is not a page: its bytes as stored, a validator over them and no encoding — a
+ * reader compares the document's own bytes, so they are never re-encoded.
  */
 function sendDocument(body: Uint8Array, etag: string, cache: string, request: Request): Response {
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    ETag: etag,
-    "Cache-Control": cache,
-    "X-Content-Type-Options": "nosniff",
-  };
-  // The confirmation repeats everything that describes the body, so no cache pairs them wrong.
-  if (unchanged(request, etag)) return new Response(null, { status: 304, headers });
-  return new Response(body, { headers });
+  return respond(
+    body,
+    {
+      "Content-Type": "application/json",
+      ETag: etag,
+      "Cache-Control": cache,
+      "X-Content-Type-Options": "nosniff",
+    },
+    request,
+  );
 }
 
 /** Nothing at this address, and whether a cache may keep that answer. */
@@ -222,8 +224,7 @@ function notFound(cache?: string): Response {
 
 /**
  * A page, served the same at the entry address and at its own: the bytes and the validator are one,
- * so the two addresses cannot drift apart. Only what describes the choice differs. Nothing is written
- * here: only a pick in the switcher sets the cookie.
+ * so the two addresses cannot drift apart. Only what describes the choice differs.
  */
 function send(
   variant: Record<Encoding, Variant>,
@@ -243,18 +244,14 @@ function send(
     "X-Content-Type-Options": "nosniff",
   };
   if (encoding !== "identity") headers["Content-Encoding"] = encoding;
-
-  // The cheap confirmation repeats everything that describes the body, or a cache could pair them wrong.
-  if (unchanged(request, etag)) return new Response(null, { status: 304, headers });
-  return new Response(body, { headers });
+  return respond(body, headers, request);
 }
 
 /**
- * The one response that writes the cookie: a pick in the switcher. It lands on the page the pick was
- * made on, in the language the pick names, and the cookie has no expiry of its own — no Max-Age, no
- * Expires.
+ * The one response that writes the cookie: a pick in the switcher lands on the page it was made on,
+ * and the cookie has no expiry of its own.
  */
-function pick(lang: Lang, page?: Page): Response {
+function pick(lang: Lang, page: Page | null): Response {
   return new Response(null, {
     status: 302,
     headers: {
@@ -289,69 +286,53 @@ const server = Bun.serve({
 
     const url = new URL(request.url);
     const { pathname } = url;
-    const install = installFor(request.headers.get("user-agent"));
 
     // The entry serves the page itself, in the language the visitor would otherwise be sent to.
     if (pathname === "/") {
       const lang = entryLang(request);
+      const install = installFor(request.headers.get("user-agent"));
       return send(site.pages.get(lang)![install], lang, ENTRY_CACHE, ENTRY_VARY, request);
     }
 
     // Every other address is a language, optionally with a capability page under it. One trailing
-    // slash is allowed and nothing else, so both forms of a page answer the same and every other
-    // shape of address is one the site does not have.
+    // slash is allowed and nothing else, so both forms answer the same and every other shape is a 404.
     const segments = pathname.split("/").slice(1);
     if (segments[segments.length - 1] === "") segments.pop();
-    const lang = segments.length <= 2 && isLang(segments[0] ?? "") ? segments[0] : null;
+    const lang = isLang(segments[0]) ? segments[0] : null;
     const page = segments.length === 2 && isPage(segments[1]) ? segments[1] : null;
     const found = !lang
       ? undefined
       : page
         ? site.capabilities.get(`${lang}/${page}`)
         : segments.length === 1
-          ? site.pages.get(lang)![install]
+          ? site.pages.get(lang)![installFor(request.headers.get("user-agent"))]
           : undefined;
 
-    // A pick in the switcher is the only thing that writes the cookie, and its link is the page's own
-    // address marked with the language it names: /{lang}/?lang={lang}, or /{lang}/{page}/?lang={lang}.
-    // Nothing else records anything, and a marker naming another language moves nobody.
+    // A pick in the switcher is the only thing that writes the cookie: its link is the page's own
+    // address marked with the language it names. A marker naming another language moves nobody.
     if (request.method === "GET" && lang && found && url.searchParams.get("lang") === lang) {
-      return pick(lang, page ?? undefined);
+      return pick(lang, page);
     }
     if (lang && found) {
       return send(found, lang, PAGE_CACHE, page ? CAPABILITY_VARY : PAGE_VARY, request);
     }
 
-    // The MCP OAuth client document: the product's own file at one fixed address, not a page and not
-    // in any language. It is served exactly as the repository holds it — never compressed, nothing
-    // added — because the document names its own client by address.
+    // The MCP OAuth client document: the product's own file, passed on exactly as the repository
+    // holds it because it names its own client by address.
     if (pathname === "/mcp-client.json") {
-      // Before the product publishes the document the address is simply not there, and that answer
-      // must not be cached: the moment the file appears, a client asking for it must see it.
+      // Before the first fetch succeeds the address is not there, and that 404 must not be cached:
+      // the moment the document appears, a client asking for it must see it.
       if (!clientDocument) return notFound("no-cache");
       return sendDocument(clientDocument.body, clientDocument.etag, DOCUMENT_CACHE, request);
     }
 
     // The network beacon's address and key fingerprint, written by the beacon's own deployment to a
-    // file on this machine. Like the client document it is passed on as the file holds it, so it is
-    // never compressed and declares nothing it varies by.
+    // file on this machine. Like the client document it is passed on as the file holds it.
     if (pathname === "/beacon.json") {
       const body = readBeacon();
-      // A missing, unreadable or unusable file is no document: the answer must not be stored, so the
-      // moment the beacon writes the file, a client asking for it sees it.
+      // A missing, unreadable or unusable file is no document: the answer must not be stored.
       if (!body) return notFound("no-store");
       return sendDocument(body, `"beacon-${digest(body)}"`, BEACON_CACHE, request);
-    }
-
-    // The stylesheet the page no longer asks for, kept so an old cached page is not left unstyled.
-    if (pathname === "/styles.css") {
-      return new Response(STYLES, {
-        headers: {
-          "Content-Type": "text/css; charset=utf-8",
-          "Cache-Control": "no-cache",
-          "X-Content-Type-Options": "nosniff",
-        },
-      });
     }
 
     // The icons are separate files the browser fetches for its own chrome, never part of the page.
@@ -372,14 +353,12 @@ const server = Bun.serve({
 
 console.log(`MahBot landing on http://${HOST}:${server.port}/`);
 
-// The socket is listening before the first check starts, so startup never waits for GitHub, and a
-// check that finds a new release rebuilds the pages the running site serves from then on.
+// The socket is listening before the first check starts, so startup never waits for GitHub.
 watchRelease((release) => {
   site = build(release);
 });
 
-// The document follows the product on its own: it is not a release artefact, and a fetch that fails
-// leaves the last copy in place, so the address keeps answering while the file host does not.
+// The document follows the product on its own; a failed fetch leaves the last copy in place.
 watchClientDocument((body) => {
   clientDocument = { body, etag: `"mcp-${digest(body)}"` };
 });

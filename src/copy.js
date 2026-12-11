@@ -1,6 +1,3 @@
-// The install commands' copy control, and the page's only script. It adds a button to every command
-// panel — so the control exists only when scripting does — and takes every word it needs from the
-// page's data attributes, so this one file serves all three languages.
 (() => {
   const { copyLabel, copyDone, copyError } = document.body.dataset;
   if (!copyLabel) return;
@@ -11,7 +8,6 @@
     failed: '<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>',
   };
 
-  // The result is announced here, never by changing the button's name or moving the focus.
   const live = document.createElement("p");
   live.className = "visually-hidden";
   live.setAttribute("role", "status");
@@ -56,11 +52,8 @@
     button.addEventListener("click", (event) => {
       if (event.detail < 2) copy(panel, button);
     });
-    // After the label, before the command: the reading order is the visual one.
     label.after(button);
 
-    // The whole panel copies too, except the button (which already did) and a click that is part of
-    // selecting text by hand.
     panel.addEventListener("click", (event) => {
       if (event.target.closest(".copy") || event.detail > 1) return;
       const selection = document.getSelection();

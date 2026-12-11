@@ -1,10 +1,30 @@
-# Shared HTTP assertion helpers, sourced by deploy/smoke.sh, deploy/verify.sh and deploy/dist.sh.
+# Shared shell helpers for the deploy checks, sourced by deploy/smoke.sh, deploy/verify.sh and deploy/dist.sh.
 # Each sourcing script defines its own fail(), which the helpers call, resolved at call time.
 
 # The repository this file belongs to: the script guard compares a page with its one source.
 guard_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
 request() { curl --silent --show-error --max-time 30 "$@"; }
+
+# Repeats a test until it passes, for about twenty seconds.
+until_true() { # <command...>
+  for _ in $(seq 1 80); do
+    "$@" && return 0
+    sleep 0.25
+  done
+  return 1
+}
+
+# Waits for a server's startup line in its log and prints the port it names; nonzero if it never came.
+await_port() { # <log> <regex with the port in group 1>
+  local log=$1 pattern=$2 line
+  for _ in $(seq 1 40); do
+    line=$(grep -m1 -E "$pattern" "$log" 2>/dev/null || true)
+    if [[ $line =~ $pattern ]]; then printf '%s\n' "${BASH_REMATCH[1]}"; return 0; fi
+    sleep 0.25
+  done
+  return 1
+}
 
 # A header value, or the empty string when the header is absent. A request that never answered
 # returns nonzero, so every caller can turn silence into a failed check.
@@ -89,23 +109,15 @@ expect_icon_file() { # <label> <url> <destination> <expected file> [curl args...
   cmp -s "$got" "$expected" || fail "$label is not $expected"
 }
 
-# PNG dimensions live in the IHDR: width and height are the two big-endian words after it.
-png_size() { # <file>
-  od -An -tu1 -j16 -N8 "$1" |
-    awk 'NF { printf "%dx%d\n", $1*16777216+$2*65536+$3*256+$4, $5*16777216+$6*65536+$7*256+$8; exit }'
-}
-
-# PNG colour type: 2 is truecolour without alpha, 6 is truecolour with alpha.
-png_color_type() { # <file>
-  od -An -tu1 -j25 -N1 "$1" | awk 'NF { print $1; exit }'
-}
-
-# A PNG of the expected shape: the tab icon keeps its alpha, the Apple touch icon is flattened.
+# A PNG of the expected shape: the dimensions are the two big-endian words after the IHDR, and the
+# colour type is 2 for truecolour without alpha, 6 with it. The tab icon keeps its alpha; the Apple
+# touch icon is flattened.
 expect_png() { # <label> <file> <size> <colour type>
   local label=$1 file=$2 size=$3 color=$4 actual
-  actual=$(png_size "$file")
+  actual=$(od -An -tu1 -j16 -N8 "$file" |
+    awk 'NF { printf "%dx%d\n", $1*16777216+$2*65536+$3*256+$4, $5*16777216+$6*65536+$7*256+$8; exit }')
   [ "$actual" = "$size" ] || fail "$label is $actual, not $size"
-  actual=$(png_color_type "$file")
+  actual=$(od -An -tu1 -j25 -N1 "$file" | awk 'NF { print $1; exit }')
   [ "$actual" = "$color" ] || fail "$label has PNG colour type $actual, not $color"
 }
 

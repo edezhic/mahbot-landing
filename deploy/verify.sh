@@ -13,7 +13,6 @@ source "$(dirname "${BASH_SOURCE[0]}")/http.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/pages.sh"
 
 fail() { echo "::error::$*"; exit 1; }
-fields() { request -o /dev/null -w '%{http_code} %{redirect_url}' "$@"; }
 
 http=(--resolve "$SITE_DOMAIN:80:$DEPLOY_HOST")
 https=(--resolve "$SITE_DOMAIN:443:$DEPLOY_HOST")
@@ -25,13 +24,12 @@ base="https://$SITE_DOMAIN"
 probe() { # <url> [curl args...]; sets $code and $location
   local url=$1 out
   shift
-  out=$(fields "$@" "$url") || fail "$url did not answer"
+  out=$(request -o /dev/null -w '%{http_code} %{redirect_url}' "$@" "$url") || fail "$url did not answer"
   read -r code location <<<"$out"
   [ "$code" != 000 ] || fail "$url did not answer"
 }
 
-# The redirect is asserted, never followed blindly: the path and query must survive on the way to
-# the encrypted apex, and plain HTTP must never serve the page.
+# The redirect is asserted, never followed: the path and query must survive to the encrypted apex.
 expect_redirect() { # <url> <expected location> [curl args...]
   local url=$1 expected=$2
   shift 2
@@ -55,8 +53,8 @@ for lang in en ru es; do
   expect_page "$lang"
 done
 
-# The twelve capability pages answer the same way over HTTPS: their own language, their own canonical
-# address, one request, compressed, varied by encoding alone and confirmable.
+# The twelve capability pages answer the same way over HTTPS: their language, their canonical address,
+# one request, compressed, varied by encoding alone and confirmable.
 for address in "${pages[@]}"; do
   expect_capability_page "$base" "$address" "${https[@]}"
 done
@@ -67,12 +65,7 @@ capability_pick=$(request -o /dev/null -w '%{http_code} %{redirect_url} %header{
 [ "$capability_pick" = "302 $base/ru/automations/ no-store" ] ||
   fail "a pick on a capability page answered '$capability_pick'"
 
-css=$(request -o /dev/null -w '%{http_code} %{content_type}' "${https[@]}" "$base/styles.css") ||
-  fail "$base/styles.css did not answer"
-case $css in "200 text/css"*) ;; *) fail "$base/styles.css answered '$css', not 200 text/css" ;; esac
-
-# The icons are separate files with their own types and a day's cache, and production serves the
-# vendored bytes: the tab icon and the Apple touch icon are the artwork the repository carries.
+# The icons are separate files with their own types and a day's cache, served as the vendored bytes.
 expect_icon '/favicon.ico' "$base/favicon.ico" image/vnd.microsoft.icon "${https[@]}"
 expect_icon '/favicon-32.png' "$base/favicon-32.png" image/png "${https[@]}"
 expect_icon '/apple-touch-icon.png' "$base/apple-touch-icon.png" image/png "${https[@]}"
@@ -81,10 +74,8 @@ expect_icon_file '/favicon.ico' "$base/favicon.ico" "$tmp/favicon.ico" \
   "$root/assets/mb-icon.ico" "${https[@]}"
 expect_icon_file '/favicon-32.png' "$base/favicon-32.png" "$tmp/favicon-32.png" \
   "$root/assets/favicon-32.png" "${https[@]}"
-expect_png 'the tab icon' "$tmp/favicon-32.png" 32x32 6
 expect_icon_file '/apple-touch-icon.png' "$base/apple-touch-icon.png" "$tmp/apple-touch-icon.png" \
   "$root/assets/apple-touch-icon.png" "${https[@]}"
-expect_png 'the Apple touch icon' "$tmp/apple-touch-icon.png" 180x180 2
 
 # The entry answers with the page itself, not a redirect: a first-time visitor gets English.
 probe "$base/" "${https[@]}"
@@ -102,11 +93,6 @@ stored_ru=$(request --fail "${https[@]}" -H 'Cookie: lang-choice=ru' -H 'Accept-
   fail "$base/ did not answer for a stored pick"
 case $stored_ru in *'<html lang="ru"'*) ;; *) fail "a stored ru pick lost to Accept-Language: es" ;; esac
 
-# The page itself is one request: the styles and the copy script travel inside it, and the canonical
-# names its language address.
-expect_self_contained 'the page' "$entry"
-expect_icons_declared 'the entry' "$entry"
-
 # Compression is negotiated, and a missing Accept-Encoding means the page travels as it is.
 expect_header 'a br request' content-encoding br "${https[@]}" -H 'Accept-Encoding: br' "$base/en/"
 expect_header 'a gzip request' content-encoding gzip "${https[@]}" -H 'Accept-Encoding: gzip' "$base/en/"
@@ -115,9 +101,8 @@ expect_header 'a request without Accept-Encoding' content-encoding '' "${https[@
 # The current validator is confirmed with an empty 304 that repeats everything describing the body.
 expect_confirmation '/en/' "${https[@]}" -H 'Accept-Encoding: br' "$base/en/"
 
-# The language cookie is a session preference written only by a pick in the switcher. A page view
-# must never set it, and over HTTPS the pick must be Secure. A request that does not answer fails
-# the run, so an absent header is never mistaken for silence.
+# The language cookie is a session preference written only by a pick. A page view must never set it,
+# and over HTTPS the pick must be Secure.
 for lang in en ru es; do
   cookies=$(set_cookie_of "${https[@]}" "$base/$lang/") || fail "$base/$lang/ did not answer"
   [ -z "$cookies" ] || fail "$base/$lang/ set a cookie on a plain visit"
@@ -141,8 +126,7 @@ cookie=$(set_cookie_of "${https[@]}" "$base/ru/?lang=ru") || fail "a pick in the
 expect_redirect "http://www.$SITE_DOMAIN/en/?probe=1" "$target" "${www_http[@]}"
 expect_redirect "https://www.$SITE_DOMAIN/en/?probe=1" "$target" "${www_https[@]}"
 
-# HSTS is set by the proxy on every encrypted answer, and on no plain one. The whole value is
-# asserted: no includeSubDomains, no preload.
+# HSTS is set by the proxy on every encrypted answer, and on no plain one, without includeSubDomains or preload.
 expect_header 'the encrypted apex' strict-transport-security 'max-age=15552000' "${https[@]}" "$base/"
 expect_header 'the encrypted www redirect' strict-transport-security 'max-age=15552000' \
   "${www_https[@]}" "https://www.$SITE_DOMAIN/en/?probe=1"

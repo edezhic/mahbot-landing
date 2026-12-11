@@ -55,13 +55,7 @@ bun -e 'const s = Bun.serve({ port: 0, hostname: "127.0.0.1", routes: { "/*": { 
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true; rm -f "$log"' EXIT
 
-port=""
-for _ in $(seq 1 40); do
-  port=$(grep -m1 -E '^[0-9]+$' "$log" || true)
-  [ -n "$port" ] && break
-  sleep 0.25
-done
-[ -n "$port" ] || { cat "$log" >&2; fail "the plain-file server did not start"; }
+port=$(await_port "$log" '^([0-9]+)$') || { cat "$log" >&2; fail "the plain-file server did not start"; }
 
 paths=(/ /en/ /ru/ /es/ /favicon.ico /favicon-32.png /apple-touch-icon.png)
 for address in "${pages[@]}"; do paths+=("/$address/"); done

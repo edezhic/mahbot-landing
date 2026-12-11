@@ -35,8 +35,7 @@ effective_port() {
   printf '%s\n' "${port:-$DEFAULT_PORT}"
 }
 
-# The app answers only on loopback; this is the pre-flight check before the proxy is pointed at it.
-# It reads the status code alone.
+# The app answers only on loopback: the pre-flight check reads the status code alone.
 app_answers() {
   local port=$1 attempt body
   for attempt in $(seq 1 30); do
@@ -51,8 +50,8 @@ app_answers() {
   return 1
 }
 
-# The commit of the release that is serving now, or `none` when nothing is installed.
-# Anything else is unreadable, and the caller must fail rather than read it as a first install.
+# The commit of the release that is serving now, or `none` when nothing is installed. Anything else
+# is unreadable, and the caller must fail rather than read it as a first install.
 live_release() {
   local target
   if [ ! -L "$APP_DIR/current" ] && [ ! -e "$APP_DIR/current" ]; then
@@ -68,8 +67,8 @@ live_release() {
   printf '%s\n' "$target"
 }
 
-# True when the proxy holds certificates that verify for both names it serves. The site is HTTPS
-# only, so a deploy without them fails instead of falling back to plain HTTP.
+# True when the proxy holds certificates that verify for both names it serves: a deploy without them
+# fails instead of falling back to plain HTTP.
 cert_ready() { # <domain>
   local host domain=${1:?cert_ready needs the apex name it is checking}
   for host in "$domain" "www.$domain"; do
@@ -109,11 +108,9 @@ WantedBy=multi-user.target
 UNIT
 }
 
-# The site is HTTPS only: every HTTP request is answered with a permanent redirect to the same path
-# and query on the encrypted apex, and www lands there too. Nothing is ever served over plain HTTP.
-# HSTS is never sent on a plain answer: it would pin a name that never proved it can serve TLS.
-# The site compresses and validates its own responses, so the proxy adds no encoding: re-encoding a
-# body here would pair it with a validator that describes a different one.
+# Every HTTP request is answered with a permanent redirect to the same path and query on the encrypted
+# apex, and www lands there too. HSTS is never sent on a plain answer: it would pin a name that never
+# proved it can serve TLS. The proxy adds no encoding, because the site validates its own.
 write_caddyfile() { # <domain> <port>
   local domain=${1:?write_caddyfile needs the apex name} port=${2:?write_caddyfile needs the port}
   cat <<CADDY
@@ -156,8 +153,8 @@ apply_caddy() { # <domain> <port>
   systemctl reload-or-restart caddy
 }
 
-# Keeps the release that is current and the one that was serving before this run: enough to
-# roll back, nothing to accumulate.
+# Keeps the release that is current and the one that was serving before this run: enough to roll
+# back, nothing to accumulate.
 prune() {
   local live=$1 keep=() link dir kept
   for link in "$APP_DIR/current" "$RELEASES/$live"; do

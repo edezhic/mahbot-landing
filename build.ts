@@ -16,7 +16,7 @@ const ICONS = [
 await rm(DIST, { recursive: true, force: true });
 await mkdir(DIST, { recursive: true });
 
-// Plain files cannot ask GitHub: the static copy carries no release version.
+// Plain files cannot ask GitHub, so the static copy carries no release version.
 for (const lang of LANGS) {
   await mkdir(join(DIST, lang), { recursive: true });
   await writeFile(join(DIST, lang, "index.html"), renderPage(lang, "both", null));
@@ -26,10 +26,10 @@ for (const lang of LANGS) {
   }
 }
 
-// A plain static server shows the English page at the entry address; plain files cannot pick a command.
+// A plain static server shows the English page at the entry address.
 await writeFile(join(DIST, "index.html"), renderPage("en", "both", null));
 
-// A copy of the site served from plain files carries the icons too: they are root-absolute files.
+// The icons are root-absolute files, so the static copy needs its own.
 for (const [from, to] of ICONS) await copyFile(join(ASSETS, from), join(DIST, to));
 
 console.log(
