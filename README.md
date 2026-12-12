@@ -61,6 +61,14 @@ highlight follows how close the card is to the centre of the screen, fading with
 old for scroll-driven animation keeps the card at rest, and under reduced motion there is no scrolling
 highlight at all.
 
+Every navigation from one document to another cross-fades over about a quarter of a second — the page
+being left fading out as the page being opened fades in — with no other motion: no sliding, no scaling.
+It is the browser's own cross-document view transition, opted into in the page's stylesheet alone, so it
+needs no script and works with scripting off; the language pick's redirect fades like any other
+navigation, a reload does not, and a jump within a page is not a navigation. A browser too old to
+support it opens the next page as it does today, and under reduced motion the site's styles switch the
+transition off, so the next page appears immediately.
+
 Served by a plain static file server, `dist/` is the whole site but four things: `/` shows the English
 page, plain files cannot pick a command (so both are always carried) or record a language, a
 capability page answers only at its slashed address, and the pages show no release and no documents.

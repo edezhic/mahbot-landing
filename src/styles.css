@@ -735,11 +735,22 @@ a {
   border-bottom-color: var(--teal);
 }
 
+/* The browser's own cross-fade between documents, so the site reads as one place. */
+@view-transition {
+  navigation: auto;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     transition: none !important;
+    animation: none !important;
+  }
+  /* The blanket rule above cannot reach the transition's own layers, so the fade is switched off here. */
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
     animation: none !important;
   }
 }
