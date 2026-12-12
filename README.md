@@ -50,6 +50,17 @@ The install block follows the request's `User-Agent`: a Windows client gets the 
 desktop macOS or Linux client the shell command, and everyone else — phones, tablets, robots, a missing
 or unrecognised agent — both.
 
+Each of the four capability cards holds one link: the invitation at the card's foot, stretched over the
+whole card, so a click anywhere on it — the title, the text, the space around them — opens that
+capability's page in the current language. All four invitations read the same — "See it at work", beside
+a small arrow — and each link's accessible name adds the capability it leads to, so the four are told
+apart by name. With the pointer on the card, or the link focused by keyboard, the card's top hairline
+and the rule under the invitation turn teal and the arrow slides to the right; the focus ring is drawn
+around the card, not around the invitation alone. A touch screen has no pointer, so there the same
+highlight follows how close the card is to the centre of the screen, fading with distance; a browser too
+old for scroll-driven animation keeps the card at rest, and under reduced motion there is no scrolling
+highlight at all.
+
 Served by a plain static file server, `dist/` is the whole site but four things: `/` shows the English
 page, plain files cannot pick a command (so both are always carried) or record a language, a
 capability page answers only at its slashed address, and the pages show no release and no documents.
@@ -194,9 +205,10 @@ the owner for a decision. The install commands are repeated verbatim, and the th
 the same thing.
 
 The owner's wording, supplied in each language, is used verbatim and never translated, reworded or
-extended. The four "learn more" links read alike, so each one's accessible name adds the capability it
-leads to. Copy lives in `src/content.ts`, one object per language, with a `pages` record for the
-capability pages; styles in `src/styles.css`; `src/site.ts` renders every page from them.
+extended. The capability cards' invitation is the owner's wording too, and is the same on all four, so
+each link's accessible name adds the capability it leads to. Copy lives in `src/content.ts`, one object
+per language, with a `pages` record for the capability pages; styles in `src/styles.css`; `src/site.ts`
+renders every page from them.
 
 The Spanish page is general European Spanish: where a word differs between Spain and Latin America, the
 European form is used (`ordenador`, `vídeo`), and neutral terms stay as they are. The locale tag is

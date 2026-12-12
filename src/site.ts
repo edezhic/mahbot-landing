@@ -6,6 +6,7 @@ import {
   UNIX_INSTALL,
   WINDOWS_INSTALL,
   content,
+  type Block,
   type Copy,
   type Exchange,
   type Lang,
@@ -147,16 +148,20 @@ const marks = (c: Copy, release: Release | null) => {
   return `<header class="site-marks"><a class="github" href="${REPOSITORY}" aria-label="${c.repositoryLabel}">${GITHUB}</a>${version}</header>`;
 };
 
-/** A card with a heading and its text; the landing page's cards also link to their capability page. */
-const card = (
-  heading: "h2" | "h3",
-  title: string,
-  text: string,
-  link?: { href: string; label: string; aria: string },
-) =>
-  `<article class="card"><${heading}>${title}</${heading}><p>${text}</p>${
-    link ? `<p class="links"><a href="${link.href}" aria-label="${link.aria}">${link.label}</a></p>` : ""
-  }</article>`;
+/** A card with a heading and its text, as a capability page uses it. */
+const card = (heading: "h2" | "h3", title: string, text: string) =>
+  `<article class="card"><${heading}>${title}</${heading}><p>${text}</p></article>`;
+
+/** The arrow beside a capability card's invitation: drawn in the page, and decoration, so not announced. */
+const ARROW = `<svg class="card-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h11M9.25 3.75 13.5 8l-4.25 4.25"/></svg>`;
+
+/**
+ * A landing-page capability card. The invitation is the link, stretched by its own styling over the
+ * whole card, so a click anywhere on it — the title, the text, the space around them — opens the page.
+ * Its name adds the capability, because the visible invitation is the same on all four cards.
+ */
+const linkedCard = (lang: Lang, label: string, { title, body, page }: Block) =>
+  `<article class="card card-linked"><h3>${title}</h3><p>${body}</p><a class="card-invite" href="/${lang}/${page}/" aria-label="${label}: ${title.toLowerCase()}">${label}${ARROW}</a></article>`;
 
 /**
  * One exchange: the visitor's words on the left, MahBot's on the right — the inverse of the usual
@@ -225,11 +230,7 @@ export function renderPage(lang: Lang, install: Install, release: Release | null
   <section class="section" id="does">
     <h2>${c.doesTitle}</h2>
     <div class="cards">
-      ${c.does
-        .map(({ title, body, page, more, moreLabel }) =>
-          card("h3", title, body, { href: `/${lang}/${page}/`, label: more, aria: moreLabel }),
-        )
-        .join("\n      ")}
+      ${c.does.map((block) => linkedCard(lang, c.cardLink, block)).join("\n      ")}
     </div>
   </section>
   <section class="section" id="get">

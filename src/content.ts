@@ -14,8 +14,8 @@ export const REPOSITORY = `https://github.com/${REPOSITORY_SLUG}`;
 export const PAGES = ["automations", "software", "documents", "media"] as const;
 export type Page = (typeof PAGES)[number];
 
-/** A capability card: its body, and the link at its foot that leads to its page. */
-type Block = { title: string; body: string; page: Page; more: string; moreLabel: string };
+/** A capability card: its title and body, and the page its whole area links to. */
+export type Block = { title: string; body: string; page: Page };
 
 /** A worked example: a short heading and what it produces. */
 type Example = { title: string; text: string };
@@ -58,6 +58,8 @@ export type Copy = {
   what: string[];
   doesTitle: string;
   does: Block[];
+  /** The invitation every capability card ends with; the link's name adds the capability it leads to. */
+  cardLink: string;
   back: string;
   pages: Record<Page, PageCopy>;
   getTitle: string;
@@ -105,31 +107,24 @@ export const content: Record<Lang, Copy> = {
         title: "Automations",
         body: "The routine work gets done without you: the inbox worked through and answered, the weekly reports written and sent, a project kept moving while you are elsewhere — it takes the job and brings you the finished result, not a reminder to do it. And what it has no connection for, it builds itself — a small tool for the service you already use, written on request.",
         page: "automations",
-        more: "Learn more",
-        moreLabel: "Learn more about automations",
       },
       {
         title: "Software",
         body: "Give it a job and it runs a development pipeline: the work is broken into tickets, handed to specialised agents, and every result is checked by reviewers and a tester before it counts as done. It keeps going on its own — what comes back is finished work, not a progress report.",
         page: "software",
-        more: "Learn more",
-        moreLabel: "Learn more about software",
       },
       {
         title: "Documents",
         body: "Contracts, invoices, reports, presentations, spreadsheets, forms: read a file, fill in your own template, edit an existing one, produce a finished document. Word, Excel, PowerPoint and PDF.",
         page: "documents",
-        more: "Learn more",
-        moreLabel: "Learn more about documents",
       },
       {
         title: "Media",
         body: "Retouch a photo, build a creative from a brief, lay out a page, cut and assemble a clip — images and video are made and edited for you.",
         page: "media",
-        more: "Learn more",
-        moreLabel: "Learn more about media",
       },
     ],
+    cardLink: "See it at work",
     back: "Back to the overview",
     pages: {
       automations: {
@@ -447,31 +442,24 @@ export const content: Record<Lang, Copy> = {
         title: "Автоматизации",
         body: "Рутинная работа делается без вас: входящие разобраны и отвечены, недельные отчёты написаны и отправлены, проект движется, пока вы заняты другим, — он берёт задачу и приносит готовый результат, а не напоминание сделать её. А то, для чего нет готового подключения, он собирает сам — небольшой инструмент под ваш сервис, по запросу.",
         page: "automations",
-        more: "Узнать больше",
-        moreLabel: "Узнать больше об автоматизациях",
       },
       {
         title: "Софт",
         body: "Дайте ему задачу — и он запускает конвейер разработки: работа разбивается на тикеты, уходит специализированным агентам, а каждый результат проверяют ревьюеры и тестировщик, прежде чем он будет принят. Дальше он идёт сам — на выходе готовая работа, а не отчёт о ходе.",
         page: "software",
-        more: "Узнать больше",
-        moreLabel: "Узнать больше о софте",
       },
       {
         title: "Документы",
         body: "Договоры, счета, отчёты, презентации, таблицы, формы: прочитать файл, заполнить свой шаблон, отредактировать существующий, получить готовый документ. Word, Excel, PowerPoint и PDF.",
         page: "documents",
-        more: "Узнать больше",
-        moreLabel: "Узнать больше о документах",
       },
       {
         title: "Медиа",
         body: "Отретушировать фотографию, собрать креатив по брифу, сверстать страницу, смонтировать ролик — изображения и видео создаются и редактируются за вас.",
         page: "media",
-        more: "Узнать больше",
-        moreLabel: "Узнать больше о медиа",
       },
     ],
+    cardLink: "Посмотреть в деле",
     back: "Вернуться к обзору",
     pages: {
       automations: {
@@ -789,31 +777,24 @@ export const content: Record<Lang, Copy> = {
         title: "Automatizaciones",
         body: "El trabajo rutinario se hace sin ti: la bandeja de entrada revisada y contestada, los informes semanales escritos y enviados, un proyecto que sigue avanzando mientras estás en otra cosa — coge el encargo y te trae el resultado terminado, no un recordatorio para que lo hagas. Y lo que no tiene conectado, lo construye él mismo: una pequeña herramienta para el servicio que ya usas, escrita a petición.",
         page: "automations",
-        more: "Saber más",
-        moreLabel: "Saber más sobre automatizaciones",
       },
       {
         title: "Software",
         body: "Le das un encargo y pone en marcha un proceso de desarrollo: el trabajo se divide en tickets, se reparte entre agentes especializados y revisores y un probador comprueban cada resultado antes de darlo por terminado. Sigue por su cuenta: lo que vuelve es trabajo terminado, no un informe de progreso.",
         page: "software",
-        more: "Saber más",
-        moreLabel: "Saber más sobre software",
       },
       {
         title: "Documentos",
         body: "Contratos, facturas, informes, presentaciones, hojas de cálculo, formularios: leer un archivo, rellenar tu propia plantilla, editar uno existente y obtener un documento terminado. Word, Excel, PowerPoint y PDF.",
         page: "documents",
-        more: "Saber más",
-        moreLabel: "Saber más sobre documentos",
       },
       {
         title: "Multimedia",
         body: "Retoca una foto, crea una pieza a partir de un brief, maqueta una página, monta un clip: las imágenes y los vídeos se crean y se editan para ti.",
         page: "media",
-        more: "Saber más",
-        moreLabel: "Saber más sobre multimedia",
       },
     ],
+    cardLink: "Verlo en acción",
     back: "Volver al resumen",
     pages: {
       automations: {

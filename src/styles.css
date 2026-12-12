@@ -362,9 +362,130 @@ a {
   color: var(--muted);
 }
 
-/* The card's link sits under its body, not against it. */
-.card .links {
-  margin-top: 0.75rem;
+/* The card's highlight as one number: 0 is the resting hairline with no slide, 1 the teal rules and the
+   arrow's step to the right. Registering it lets a transition and a scroll timeline carry it; the
+   invitation reads it from the card by inheritance, and sets it on itself for a pointer or keyboard. */
+@property --near {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+/* The landing page's capability cards: the invitation at the card's foot is the link, stretched over the
+   whole card, so a click anywhere on it — the title, the text, the space around them — opens the page. */
+.card-linked {
+  /* The initial value, restated for a browser that does not know @property. */
+  --near: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  /* The invitation's before paints the card's top hairline; the border must not paint it as well. */
+  border-top-color: transparent;
+}
+
+/* The invitation sits at the card's bottom edge, so the four rules under it line up across a row. */
+.card-invite {
+  /* Both hairlines read this: the resting one, and the blend the highlight fades in over it. */
+  --line: var(--rule);
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: auto;
+  padding: 1rem 0 0.5rem;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  text-decoration: none;
+  /* As large as the card's title and a weight above the body's: an invitation, not a caption. */
+  font-size: 1.05rem;
+  font-weight: 400;
+}
+
+/* A browser without color-mix keeps the resting hairline instead. */
+@supports (color: color-mix(in srgb, red, blue)) {
+  .card-invite {
+    --line: color-mix(in srgb, var(--teal) calc(var(--near) * 100%), var(--rule));
+  }
+}
+
+/* The link's box is the invitation alone; its before paints the card's top hairline and its after
+   covers the card, which is what makes the whole card the click target. */
+.card-invite::before,
+.card-invite::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+
+/* Over the transparent border the card keeps, so the pseudo is the hairline's only painter. */
+.card-invite::before {
+  top: -1px;
+  height: 1px;
+  background-color: var(--line);
+}
+
+.card-invite::after {
+  top: 0;
+  bottom: 0;
+}
+
+.card-invite .card-arrow {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  fill: none;
+  stroke: var(--teal);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transform: translateX(calc(var(--near) * 0.3rem));
+}
+
+/* A pointer anywhere on the card, or keyboard focus on the link, brings it to full strength — and the
+   focus ring is drawn around the card the link covers, not around its few words. A touch screen has no
+   pointer, and must not be left holding a hover, so it is left out: there the highlight follows the
+   scroll with no transition of its own. */
+@media (hover: hover) {
+  .card-invite {
+    transition: --near 0.18s ease-out;
+  }
+
+  .card-invite:hover {
+    --near: 1;
+  }
+}
+
+.card-invite:focus-visible {
+  --near: 1;
+  outline: none;
+}
+
+.card-invite:focus-visible::after {
+  outline: 2px solid var(--violet);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+/* On a touch screen the same highlight follows how close the card is to the centre of the screen:
+   strongest when the two centres meet, fading as the card moves away. A browser without scroll-driven
+   animations keeps the resting look. */
+@media (hover: none) {
+  @supports (animation-timeline: view()) {
+    .card-linked {
+      animation: card-near linear both;
+      animation-timeline: view();
+    }
+  }
+}
+
+@keyframes card-near {
+  0%,
+  100% {
+    --near: 0;
+  }
+  50% {
+    --near: 1;
+  }
 }
 
 /* -------------------------------------------------------------- exchanges */
