@@ -97,7 +97,7 @@ export const content: Record<Lang, Copy> = {
     what: [
       "MahBot is a free, open-source agentic system that runs on your own computer. One command installs it as a single program, with no configuration files to write by hand.",
       "Its intelligence comes from a model provider you supply: OpenRouter by default, or any OpenAI-compatible endpoint for chat. MahBot is the system around the model, not the model itself.",
-      "You work with it through a desktop app, your own Telegram bot and voice (off by default). The three share one state, so a task started in one carries on in another.",
+      "You work with it through a desktop app, your own Telegram bot and voice. The three share one state, so a task started in one carries on in another.",
     ],
     doesTitle: "What it does",
     does: [
@@ -439,7 +439,7 @@ export const content: Record<Lang, Copy> = {
     what: [
       "MahBot — бесплатная агентная система с открытым кодом, которая работает на вашем компьютере. Одна команда ставит её как одну программу, без файлов настройки, которые нужно писать руками.",
       "Интеллект ассистента берётся из модели, которую подключаете вы: OpenRouter по умолчанию или любой OpenAI-совместимый эндпоинт для чата. MahBot — система вокруг модели, а не сама модель.",
-      "Работать с ним можно через приложение на компьютере, собственного Telegram-бота и голос (по умолчанию выключен). У всех трёх общее состояние: задача, начатая в одном месте, продолжается в другом.",
+      "Работать с ним можно через приложение на компьютере, собственного Telegram-бота и голос. У всех трёх общее состояние: задача, начатая в одном месте, продолжается в другом.",
     ],
     doesTitle: "Что он делает",
     does: [
@@ -781,7 +781,7 @@ export const content: Record<Lang, Copy> = {
     what: [
       "MahBot es un sistema agéntico de código abierto y gratis que se ejecuta en tu propio ordenador. Un solo comando lo instala como un único programa, sin archivos de configuración que escribir a mano.",
       "La inteligencia del asistente viene de un proveedor de modelos que aportas tú: OpenRouter por defecto, o cualquier endpoint compatible con OpenAI para el chat. MahBot es el sistema alrededor del modelo, no el modelo.",
-      "Trabajas con él desde una aplicación de escritorio, tu propio bot de Telegram y la voz (desactivada por defecto). Los tres comparten un mismo estado: una tarea empezada en uno continúa en otro.",
+      "Trabajas con él desde una aplicación de escritorio, tu propio bot de Telegram y la voz. Los tres comparten un mismo estado: una tarea empezada en uno continúa en otro.",
     ],
     doesTitle: "Qué hace",
     does: [
