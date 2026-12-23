@@ -72,7 +72,8 @@ transition off, so the next page appears immediately.
 Served by a plain static file server, `dist/` is the whole site but four things: `/` shows the English
 page, plain files cannot pick a command (so both are always carried) or record a language, a
 capability page answers only at its slashed address, and the pages show no release and no documents.
-The styles and the copy script travel inside each page; only the icons are separate files.
+The styles travel inside every page and the copy script inside the landing pages; only the icons are
+separate files.
 
 The landing page's one script is the copy control on the install commands. It adds a button to each
 command panel, copies the exact command on a click of the button or the panel, and shows a tick for two
@@ -149,8 +150,10 @@ so only the unit's environment configures the binary. On Bun 1.4 the x64 binary 
 (SSE4.2) and selects AVX2 or AVX-512 at runtime, so it needs no AVX2; `-baseline` is kept as a
 backward-compatibility alias for that same binary. The build job runs the static-site check and
 smoke-tests the compiled artifact against a stub for the release and the MCP client document.
-The deploy job uploads the artifact, installs it after a checksum check, verifies the public site, and
-rolls back to the release that was serving before if verification fails.
+The deploy job uploads the artifact, installs it after a checksum check, and verifies the public site;
+a run whose commit is no longer the head of `main` does not deploy, and a run that cannot read the head
+fails instead of deploying. If verification fails, or the install itself fails after the release was
+switched, the release that was serving before is restored; a first install that fails is torn down.
 
 The static-site check, build and smoke always run; server steps run only when the deployment
 credentials are present. A partial set fails the run and names the missing secret. `SITE_DOMAIN` is

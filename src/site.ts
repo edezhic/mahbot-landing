@@ -158,9 +158,9 @@ const marks = (c: Copy, release: Release | null) => {
   return `<header class="site-marks"><a class="github" href="${REPOSITORY}" aria-label="${c.repositoryLabel}">${GITHUB}</a>${version}</header>`;
 };
 
-/** A card with a heading and its text, as a capability page uses it. */
-const card = (heading: "h2" | "h3", title: string, text: string) =>
-  `<article class="card"><${heading}>${title}</${heading}><p>${text}</p></article>`;
+/** A card with a heading level and its text, as a capability page uses it. */
+const card = (level: "h2" | "h3", title: string, text: string) =>
+  `<article class="card"><${level}>${title}</${level}><p>${text}</p></article>`;
 
 /** The arrow beside a capability card's invitation: drawn in the page, and decoration, so not announced. */
 const ARROW = `<svg class="card-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h11M9.25 3.75 13.5 8l-4.25 4.25"/></svg>`;

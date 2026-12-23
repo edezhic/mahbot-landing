@@ -14,7 +14,7 @@ export const REPOSITORY = `https://github.com/${REPOSITORY_SLUG}`;
 export const PAGES = ["automations", "software", "documents", "media"] as const;
 export type Page = (typeof PAGES)[number];
 
-/** A capability card: a short heading and what it produces, used for worked examples and hard cases. */
+/** A titled text block on a capability page: a worked example or a hard case. */
 type Example = { title: string; text: string };
 
 /** One exchange: what the visitor typed, what came back, and a line on how it was done. */
@@ -22,7 +22,7 @@ export type Exchange = { request: string; answer: string; how: string };
 
 type PageCopy = {
   description: string;
-  /** The page's one top-level heading; the tab title and og:title are `MahBot — ${heading.toLowerCase()}`. */
+  /** The capability page's one top-level heading; the tab title and og:title are `MahBot — ${heading.toLowerCase()}`. */
   heading: string;
   intro: string;
   /** The request → result exchanges, between the introduction and the worked examples. */
