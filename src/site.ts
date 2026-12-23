@@ -2,11 +2,11 @@ import styles from "./styles.css" with { type: "text" };
 import copyScript from "./copy.js" with { type: "text" };
 import {
   LANGS,
+  PAGES,
   REPOSITORY,
   UNIX_INSTALL,
   WINDOWS_INSTALL,
   content,
-  type Block,
   type Copy,
   type Exchange,
   type Lang,
@@ -123,8 +123,8 @@ ${alternates}
 };
 
 /**
- * The switcher, drawn in the hero's top-right corner but last in the markup, so the skip link still
- * lands on the content. `path` is the page a pick keeps the visitor on.
+ * The switcher, drawn in the hero's top-right corner but placed after the hero's own content in the
+ * markup. `path` is the page a pick keeps the visitor on.
  */
 const picker = (c: Copy, lang: Lang, path: string) =>
   `<details class="language-picker">
@@ -140,6 +140,7 @@ const escape = (value: string) => value.replace(/[&<>"']/g, (ch) => `&#${ch.char
 /**
  * The top-left pair: the repository's mark and, beside it, the newest release. A site with no version
  * shows the mark alone; the version comes from the network, so it is escaped and left untranslated.
+ * It sits before `main`, so the skip link still lands on the content.
  */
 const marks = (c: Copy, release: Release | null) => {
   const version = release
@@ -160,8 +161,10 @@ const ARROW = `<svg class="card-arrow" viewBox="0 0 16 16" aria-hidden="true"><p
  * whole card, so a click anywhere on it — the title, the text, the space around them — opens the page.
  * Its name adds the capability, because the visible invitation is the same on all four cards.
  */
-const linkedCard = (lang: Lang, label: string, { title, body, page }: Block) =>
-  `<article class="card card-linked"><h3>${title}</h3><p>${body}</p><a class="card-invite" href="/${lang}/${page}/" aria-label="${label}: ${title.toLowerCase()}">${label}${ARROW}</a></article>`;
+const linkedCard = (lang: Lang, c: Copy, page: Page) => {
+  const { heading } = c.pages[page];
+  return `<article class="card card-linked"><h3>${heading}</h3><p>${c.does[page]}</p><a class="card-invite" href="/${lang}/${page}/" aria-label="${c.cardLink}: ${heading.toLowerCase()}">${c.cardLink}${ARROW}</a></article>`;
+};
 
 /**
  * One exchange: the visitor's words on the left, MahBot's on the right — the inverse of the usual
@@ -230,7 +233,7 @@ export function renderPage(lang: Lang, install: Install, release: Release | null
   <section class="section" id="does">
     <h2>${c.doesTitle}</h2>
     <div class="cards">
-      ${c.does.map((block) => linkedCard(lang, c.cardLink, block)).join("\n      ")}
+      ${PAGES.map((page) => linkedCard(lang, c, page)).join("\n      ")}
     </div>
   </section>
   <section class="section" id="get">
@@ -275,9 +278,9 @@ export function renderCapability(lang: Lang, page: Page, release: Release | null
   const { title, description, heading, intro, exchanges, examples, integrations, hardCases } =
     c.pages[page];
 
-  const asked = exchanges.items.map((item) => exchange(c, item)).join("\n      ");
+  const asked = exchanges.map((item) => exchange(c, item)).join("\n      ");
   const worked = examples.map(({ title, text }) => card("h2", title, text)).join("\n      ");
-  const hard = hardCases.items.map(({ title, text }) => card("h3", title, text)).join("\n      ");
+  const hard = hardCases.map(({ title, text }) => card("h3", title, text)).join("\n      ");
 
   const block = integrations
     ? `<section class="section">
@@ -295,7 +298,7 @@ export function renderCapability(lang: Lang, page: Page, release: Release | null
     ${picker(c, lang, `/${page}`)}
   </section>
   <section class="section">
-    <h2>${exchanges.title}</h2>
+    <h2>${c.exchangesTitle}</h2>
     <div class="exchanges">
       ${asked}
     </div>
@@ -306,7 +309,7 @@ export function renderCapability(lang: Lang, page: Page, release: Release | null
     </div>
   </section>
   ${block}<section class="section">
-    <h2>${hardCases.title}</h2>
+    <h2>${c.hardCasesTitle}</h2>
     <div class="cards examples">
       ${hard}
     </div>
