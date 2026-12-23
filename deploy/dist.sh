@@ -48,7 +48,7 @@ done
 
 # Serve dist/ as plain files with Bun — the only runtime the project requires — and fetch every page
 # and icon the site publishes, so a missing copy cannot pass unnoticed. Plain files serve a directory
-# by its slashed address; the unslashed form is the server's, and smoke.sh checks it.
+# by its slashed address; the unslashed capability form is the server's, and smoke.sh checks it.
 log=$(mktemp)
 bun -e 'const s = Bun.serve({ port: 0, hostname: "127.0.0.1", routes: { "/*": { dir: "dist" } } }); console.log(s.port);' \
   >"$log" 2>&1 &

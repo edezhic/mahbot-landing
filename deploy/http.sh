@@ -26,8 +26,8 @@ await_port() { # <log> <regex with the port in group 1>
   return 1
 }
 
-# A header value, or the empty string when the header is absent. A request that never answered
-# returns nonzero, so every caller can turn silence into a failed check.
+# A header value, or the empty string when the header is absent. A request that fails or never
+# answers returns nonzero, so every caller can turn it into a failed check.
 header_of() { # <name> [curl args...]
   local name=$1
   shift
@@ -111,29 +111,44 @@ expect_mismatched_marker() { # <base> <address> <marker> <stored-on-cookie-check
   [ -z "$cookies" ] || fail "a mismatched marker on /$address/ wrote a cookie"
 }
 
-# A matching validator is confirmed with an empty 304 that repeats everything describing the body.
-# The validator is read for itself, immediately before the conditional request: the page's release
-# version arrives on its own schedule, so a page that changed between two requests of this check is
-# read again rather than failed — a deploy must not go red because the site did the right thing.
+# A response snapshot for confirmation: the status and body size, then the five headers describing the
+# body, separated by | and closed by "end" so an absent last header stays a field of its own.
+snapshot() { # [curl args...]
+  local format='%{http_code} %{size_download}|%header{etag}|%header{vary}'
+  format+='|%header{cache-control}|%header{content-language}|%header{content-encoding}|end'
+  request --fail -o /dev/null -w "$format" "$@"
+}
+
+# A matching validator is confirmed with an empty 304 that repeats everything describing the body: one
+# unconditional snapshot reads the validator beside the five headers it describes, and one conditional
+# snapshot repeats them. The page's release version arrives on its own schedule, so a page that
+# changed between the two snapshots is read again rather than failed — a deploy must not go red
+# because the site did the right thing.
 expect_confirmation() { # <label> [curl args...]
-  local label=$1 attempt etag status header before after reason
+  local label=$1 attempt reason i before after before_fields after_fields
+  local headers=(etag vary cache-control content-language content-encoding)
   shift
   for attempt in 1 2 3 4; do
-    etag=$(header_of etag "$@") || fail "$label did not answer"
-    [ -n "$etag" ] || fail "$label sent no ETag"
-    status=$(request --fail -o /dev/null -w '%{http_code} %{size_download}' "$@" -H "If-None-Match: $etag") ||
-      fail "$label did not answer"
-    if [ "$status" != "304 0" ]; then
-      reason="answered '$status' to its own validator, not 304 with no body"
+    before=$(snapshot "$@") || fail "$label did not answer"
+    IFS='|' read -r -d '' -a before_fields <<<"$before" || true
+    [ "${#before_fields[@]}" = 7 ] || fail "$label sent an incomplete response"
+    case ${before_fields[0]} in
+      200\ [1-9]*) ;;
+      *) fail "$label answered '${before_fields[0]}', not 200 with a body" ;;
+    esac
+    for i in 0 1 2 3 4; do
+      [ -n "${before_fields[$((i + 1))]}" ] || fail "$label sent no ${headers[$i]}"
+    done
+    after=$(snapshot "$@" -H "If-None-Match: ${before_fields[1]}") || fail "$label did not answer"
+    IFS='|' read -r -d '' -a after_fields <<<"$after" || true
+    if [ "${after_fields[0]}" != "304 0" ]; then
+      reason="answered '${after_fields[0]}' to its own validator, not 304 with no body"
       continue
     fi
     reason=""
-    for header in etag vary cache-control content-language content-encoding; do
-      before=$(header_of "$header" "$@") || fail "$label did not answer"
-      after=$(header_of "$header" "$@" -H "If-None-Match: $etag") || fail "$label did not answer"
-      [ -n "$before" ] || fail "$label sent no $header"
-      if [ "$after" != "$before" ]; then
-        reason="changed $header from '$before' to '$after' on the 304"
+    for i in 0 1 2 3 4; do
+      if [ "${after_fields[$((i + 1))]}" != "${before_fields[$((i + 1))]}" ]; then
+        reason="changed ${headers[$i]} from '${before_fields[$((i + 1))]}' to '${after_fields[$((i + 1))]}' on the 304"
         break
       fi
     done
@@ -163,12 +178,11 @@ expect_icons() { # <base> <dir> [curl args...]
       *.png) type=image/png ;;
     esac
     url="$base/$served" got="$dir/$served"
-    out=$(request -o "$got" -w '%{http_code} %{content_type}' "$@" "$url") || fail "/$served did not answer"
-    [ "$out" = "200 $type" ] || fail "/$served answered '$out', not 200 $type"
+    out=$(request -o "$got" -w '%{http_code} %{content_type} [%header{content-encoding}] %header{cache-control} %header{x-content-type-options}' \
+      "$@" -H 'Accept-Encoding: br' "$url") || fail "/$served did not answer"
+    [ "$out" = "200 $type [] public, max-age=86400 nosniff" ] ||
+      fail "/$served answered '$out', not '200 $type [] public, max-age=86400 nosniff'"
     cmp -s "$got" "$guard_root/assets/$asset" || fail "/$served is not assets/$asset"
-    expect_header "/$served" content-encoding '' "$@" -H 'Accept-Encoding: br' "$url"
-    expect_header "/$served" cache-control 'public, max-age=86400' "$@" "$url"
-    expect_header "/$served" x-content-type-options nosniff "$@" "$url"
   done
 }
 

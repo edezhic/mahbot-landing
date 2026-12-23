@@ -21,7 +21,7 @@ cleanup() {
 trap cleanup EXIT
 
 # The verdict is one line on stdout, so the workflow can report it whether the check passed or
-# failed; diagnostics go to stderr with the step log.
+# failed; command and server output go to stderr with the step log.
 fail() { echo "$*"; exit 1; }
 
 source "$(dirname "${BASH_SOURCE[0]}")/http.sh"
@@ -201,7 +201,7 @@ done
 expect_confirmation '/en/' -H 'Accept-Encoding: br' "$base/en/"
 
 # A failed check keeps the version it last saw, says so in the log, and never stops the site. The log
-# is read from where this step leaves it, because the stub failed once before the first release.
+# is read from the current mark, so only failures after it are counted.
 kept=$(header_of etag -H 'Accept-Encoding: br' "$base/en/") || fail "/en/ did not answer"
 mark=$(wc -c < "$work/server.log")
 printf '500\n' | publish status
@@ -237,7 +237,6 @@ done
 request --fail -o "$work/mcp-client.json" "$base/mcp-client.json" || fail "/mcp-client.json did not answer"
 cmp -s "$work/mcp-client.json" "$work/stub/mcp-body" ||
   fail "the document served is not the repository's file, byte for byte"
-cp "$work/stub/mcp-body" "$work/published.json"
 
 # The document is the product's, not the site's: it is not cross-origin content and belongs to no
 # language, so it carries no CORS header and a stored pick leaves it alone.
