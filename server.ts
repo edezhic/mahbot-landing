@@ -271,7 +271,8 @@ const server = Bun.serve({
   port: PORT,
   hostname: HOST,
   fetch(request) {
-    // A page is retrieved, never submitted: nothing here takes state, so other methods are refused.
+    // The server only reads, apart from the language pick's redirect and its cookie, so methods
+    // other than GET and HEAD are refused.
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response("Method not allowed\n", {
         status: 405,
@@ -289,7 +290,7 @@ const server = Bun.serve({
       return send(site.pages.get(lang)![install], lang, ENTRY_CACHE, ENTRY_VARY, request);
     }
 
-    // Every other address is a language, optionally with a capability page under it. One trailing
+    // A language address, optionally with a capability page under it. One trailing
     // slash is allowed and nothing else, so both forms answer the same and every other shape is a 404.
     const segments = pathname.split("/").slice(1);
     if (segments[segments.length - 1] === "") segments.pop();

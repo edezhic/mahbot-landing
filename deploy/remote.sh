@@ -164,7 +164,7 @@ prune() { # <live release, or none>
   done
 }
 
-# Reports a rollback that left no working release.
+# Reports a rollback that did not restore the previous release.
 rollback_failed() { # <message> <current>
   log "$1"
   emit ROLLBACK failed
@@ -179,9 +179,10 @@ rollback_site() {
   port=$(effective_port)
 
   if [ "$live" = none ]; then
-    # Nothing was serving before the run: leave no half-configured service behind. The proxy keeps
-    # its configuration and its certificate storage, so a retry re-attempts issuance from a working
-    # state instead of a blank one.
+    # Nothing was serving before the run: stop the service (best-effort), remove the release and
+    # the current link, and leave the unit file and proxy configuration in place. The proxy keeps
+    # its certificate storage, so a retry re-attempts issuance from a working state instead of a
+    # blank one.
     log "nothing was serving before the run: disabling the service and removing the release"
     systemctl disable --now "$SERVICE" >/dev/null 2>&1 || true
     rm -f "$APP_DIR/current" "$APP_DIR/current.tmp"

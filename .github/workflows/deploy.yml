@@ -150,7 +150,7 @@ jobs:
           status=0
           bash deploy/ssh.sh "bash -s -- install '$GITHUB_SHA' '$SITE_DOMAIN' '$artifact' '$checksum'" \
             < deploy/remote.sh | tee "$RUNNER_TEMP/install.out" || status=$?
-          # Read even from a failed install: the summary and the rollback need what it reported.
+          # Read even from a failed install: the summary needs what it reported.
           {
             for pair in LIVE:live SWITCHED:switched TLS:tls ACME_REASON:acme_reason ROLLBACK:rollback CURRENT:current; do
               key=${pair%%:*}

@@ -47,7 +47,7 @@ const switchLink = (lang: Lang, current: Lang, path: string) => {
   return `<a href="/${lang}${path}/?lang=${lang}" hreflang="${lang}" lang="${lang}" ${NO_TRANSLATE}${currentAttr}>${languageName}</a>`;
 };
 
-/** Drawn in the page: the mark costs no image file and no request. */
+/** Drawn in the page: the globe costs no image file and no request. */
 const GLOBE = `<svg class="globe" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><ellipse cx="8" cy="8" rx="2.9" ry="6.25"/><path d="M1.75 8h12.5"/></svg>`;
 
 /** The GitHub mark, drawn the same way; the link's label is the name a screen reader announces. */

@@ -101,7 +101,8 @@ neither generates nor stores it: the beacon's own deployment writes
 bytes on exactly as they are. It answers `application/json` with `Cache-Control: public, max-age=60`
 and a validator, is never compressed and declares no `Vary`. The file is read on each request behind an
 in-memory copy keyed on its modification time and size, so a rotation reaches the address on the next
-request without a restart.
+request without a restart — unless the new file has the same size and lands within the same timestamp
+tick, which the stat cannot tell apart.
 
 A file that is missing, unreadable or not a JSON object with string `address` and `fingerprint` fields
 — including bytes that are not UTF-8 — is no document: the address answers `404` with

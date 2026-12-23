@@ -7,7 +7,7 @@ import { readFileSync, statSync, type Stats } from "node:fs";
  */
 const FILE = process.env.BEACON_FILE || "/var/lib/mahbot-peers/beacon.json";
 
-/** The bytes last read and the file they came from: a stat is enough to know they are current. */
+/** The bytes last read and the file they came from: a stat tells whether to read again. */
 let cached: { modified: number; size: number; body: Uint8Array } | null = null;
 
 /** The fingerprint last served — `undefined` before the first read — so a change is logged once. */

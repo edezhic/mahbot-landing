@@ -389,7 +389,7 @@ expect_header '/' cache-control 'private, no-cache' "$base/"
 expect_header '/' vary 'Accept-Encoding, User-Agent, Accept-Language, Cookie' "$base/"
 
 # The language cookie is a session preference written only by a pick in the switcher: a page view
-# must never set it, and a stored pick must not override an address the visitor asked for.
+# must never set it.
 expect_cookie_rules "$base"
 
 # An explicit address wins over a stored pick, and a marker naming another language moves nobody.
@@ -431,7 +431,7 @@ for path in /en/unknown/ /xx/automations/ /en/automations/extra /no-such-page; d
   expect_reply "$path" 404 '%{http_code}' "$base$path"
 done
 
-# A page is retrieved, never submitted: every other method is refused, even a conditional one.
+# A page is retrieved, never submitted: a POST is refused, even a conditional one.
 expect_reply 'a POST' '405 GET, HEAD' '%{http_code} %header{allow}' -X POST "$base/"
 expect_reply 'a conditional POST' '405 GET, HEAD' '%{http_code} %header{allow}' \
   -X POST -H 'If-None-Match: *' "$base/"
@@ -462,4 +462,4 @@ request --fail -o "$work/mcp-client.json" "$base/mcp-client.json" || fail "/mcp-
 cmp -s "$work/mcp-client.json" "$work/published.json" ||
   fail "a restart served something other than the repository's file"
 
-echo "the compiled artifact ignored a .env in its working directory, served the page itself at / and /en/, /ru/, /es/ in one request, chose the language by precedence, negotiated compression for every page, validated and confirmed the exact variant, served the twelve capability pages and varied them by encoding alone, kept a pick on the page it was made on, served the vendored icons with their own types and a day's cache, refused every method but GET and HEAD, wrote the language cookie only on a pick, rebuilt every page around a new release so no held validator was confirmed, kept the last version and logged the failure when the check failed, passed the product's MCP client document through at /mcp-client.json byte for byte with a validator, kept it through a 404 and an empty body, fetched it at once on a restart, published the beacon's document at /beacon.json from the file on the machine byte for byte and never re-encoded, followed a rotation without a restart, answered 404 with no-store while that file was missing, unusable or gone and logged each state change once, and started and served with GitHub out of reach"
+echo "the compiled artifact ignored a .env in its working directory, served the page itself at / and /en/, /ru/, /es/ in one request, chose the language by precedence, negotiated compression for every page, validated and confirmed the exact variant, served the twelve capability pages and varied them by encoding alone, kept a pick on the page it was made on, served the vendored icons with their own types and a day's cache, refused a POST, wrote the language cookie only on a pick, rebuilt every page around a new release so no held validator was confirmed, kept the last version and logged the failure when the check failed, passed the product's MCP client document through at /mcp-client.json byte for byte with a validator, kept it through a 404 and an empty body, fetched it at once on a restart, published the beacon's document at /beacon.json from the file on the machine byte for byte and never re-encoded, followed a rotation without a restart, answered 404 with no-store while that file was missing, unusable or gone and logged each state change once, and started and served with GitHub out of reach"

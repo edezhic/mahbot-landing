@@ -1,8 +1,8 @@
 # Shared shell helpers for the deploy checks, sourced by deploy/smoke.sh, deploy/verify.sh and deploy/dist.sh.
 # Each sourcing script defines its own fail(), which the helpers call, resolved at call time.
 
-# The repository this file belongs to: the script guard compares a page with its one source.
-guard_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+# The repository this file belongs to: the checks compare served bytes with their one source.
+repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
 request() { curl --silent --show-error --max-time 30 "$@"; }
 
@@ -179,7 +179,7 @@ expect_icons() { # <base> <dir> [curl args...]
       "$@" -H 'Accept-Encoding: br' "$url") || fail "/$served did not answer"
     [ "$out" = "200 $type [] public, max-age=86400 nosniff" ] ||
       fail "/$served answered '$out', not '200 $type [] public, max-age=86400 nosniff'"
-    cmp -s "$got" "$guard_root/assets/$asset" || fail "/$served is not assets/$asset"
+    cmp -s "$got" "$repo_root/assets/$asset" || fail "/$served is not assets/$asset"
   done
 }
 
@@ -240,7 +240,7 @@ expect_copy_script() { # <label> <body> <expected count>
     case $body in *"$attribute=\""*) ;; *) fail "$label carries no $attribute" ;; esac
   done
   got=$(printf '%s\n' "$body" | sed -n '/<script>/,/<\/script>/p' | sed -e '1s/^.*<script>//' -e '$s/<\/script>.*$//')
-  want=$(<"$guard_root/src/copy.js")
+  want=$(<"$repo_root/src/copy.js")
   [ -n "$want" ] || fail "src/copy.js is empty"
   [ "$got" = "$want" ] || fail "$label carries a script that is not src/copy.js"
 }

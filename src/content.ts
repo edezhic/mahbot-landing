@@ -22,7 +22,7 @@ export type Exchange = { request: string; answer: string; how: string };
 
 type PageCopy = {
   description: string;
-  /** The capability page's one top-level heading; the tab title and og:title are `MahBot — ${heading.toLowerCase()}`. */
+  /** The capability page's one top-level heading. */
   heading: string;
   intro: string;
   /** The request → result exchanges, between the introduction and the worked examples. */
