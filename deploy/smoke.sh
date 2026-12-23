@@ -100,9 +100,8 @@ start_site "$work/server.log" \
 windows='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36'
 
 # With no document yet the address answers 404, and that 404 must not be cached.
-missing=$(request -o /dev/null -w '%{http_code} %{redirect_url} %header{cache-control}' "$base/mcp-client.json") ||
-  fail "/mcp-client.json did not answer"
-[ "$missing" = "404  no-cache" ] || fail "/mcp-client.json answered '$missing' before the document existed"
+expect_reply '/mcp-client.json before the document existed' '404  no-cache' \
+  '%{http_code} %{redirect_url} %header{cache-control}' "$base/mcp-client.json"
 
 # The first release reaches the site shortly after it starts serving, and every page is rebuilt around
 # it. Waiting for the validator to move means every validator below is measured on settled pages.
@@ -173,12 +172,10 @@ etag_none=$(header_of etag -H 'Accept-Encoding: br' -H 'User-Agent:' "$base/en/"
 
 # The current validator is confirmed with an empty 304 that repeats everything describing the body.
 expect_confirmation '/en/' -H 'Accept-Encoding: br' "$base/en/"
-stale=$(request --fail -o /dev/null -w '%{http_code}' -H 'Accept-Encoding: br' \
-  -H 'If-None-Match: "en-both-br-stale"' "$base/en/") || fail "/en/ did not answer"
-[ "$stale" = "200" ] || fail "a stale validator answered $stale, not 200"
-weak=$(request --fail -o /dev/null -w '%{http_code}' -H 'Accept-Encoding: br' \
-  -H "If-None-Match: W/$etag_br" "$base/en/") || fail "/en/ did not answer"
-[ "$weak" = "304" ] || fail "a weakened validator answered $weak, not 304"
+expect_reply 'a stale validator' '200' '%{http_code}' -H 'Accept-Encoding: br' \
+  -H 'If-None-Match: "en-both-br-stale"' "$base/en/"
+expect_reply 'a weakened validator' '304' '%{http_code}' -H 'Accept-Encoding: br' \
+  -H "If-None-Match: W/$etag_br" "$base/en/"
 
 # A new release reaches a reloading visitor: every page is rebuilt, so the validator a visitor held stops being confirmed.
 addresses=(en ru es "${pages[@]}")
@@ -201,17 +198,16 @@ done
 expect_confirmation '/en/' -H 'Accept-Encoding: br' "$base/en/"
 
 # A failed check keeps the version it last saw, says so in the log, and never stops the site. The log
-# is read from the current mark, so only failures after it are counted.
+# is read from the current mark, so only failures after it are counted; the log line is awaited before
+# the pages are measured, so the failed attempt has certainly run.
 kept=$(header_of etag -H 'Accept-Encoding: br' "$base/en/") || fail "/en/ did not answer"
 mark=$(wc -c < "$work/server.log")
 printf '500\n' | publish status
-sleep 1
-status=$(request --fail -o /dev/null -w '%{http_code}' "$base/en/") || fail "/en/ did not answer"
-[ "$status" = "200" ] || fail "/en/ answered $status after a failed check"
-etag=$(header_of etag -H 'Accept-Encoding: br' "$base/en/") || fail "/en/ did not answer"
-[ "$etag" = "$kept" ] || fail "a failed check rebuilt the pages"
 logged() { tail -c "+$((mark + 1))" "$work/server.log" | grep -q 'release check failed'; }
 until_true logged || fail "a failed check left no line in the service log"
+expect_reply '/en/ after a failed check' '200' '%{http_code}' "$base/en/"
+etag=$(header_of etag -H 'Accept-Encoding: br' "$base/en/") || fail "/en/ did not answer"
+[ "$etag" = "$kept" ] || fail "a failed check rebuilt the pages"
 
 # The document is the product's file, passed through untouched: published in the stub now, it appears
 # at the address on the site's own refresh, byte for byte, as application/json with a validator.
@@ -226,9 +222,8 @@ until_true document_answers || fail "/mcp-client.json did not answer 200 after t
 absent=$(grep -c 'mcp-client.json unavailable' "$work/server.log" || true)
 [ "$absent" = "1" ] || fail "the absent document was logged $absent times, not once"
 
-answered=$(request -o /dev/null -w '%{http_code} %{content_type} %{redirect_url} %header{cache-control}' \
-  "$base/mcp-client.json") || fail "/mcp-client.json did not answer"
-[ "$answered" = "200 application/json  public, max-age=120" ] || fail "/mcp-client.json answered '$answered'"
+expect_reply '/mcp-client.json' '200 application/json  public, max-age=120' \
+  '%{http_code} %{content_type} %{redirect_url} %header{cache-control}' "$base/mcp-client.json"
 # Only the exact path is the document.
 for path in /mcp-client.json/ /mcp-client.json/extra; do
   missing=$(request -o /dev/null -w '%{http_code}' "$base$path") || fail "$path did not answer"
@@ -248,10 +243,9 @@ picked=$(header_of etag -H 'Cookie: lang-choice=ru' -H 'Accept-Language: ru' "$b
 [ "$picked" = "$etag" ] || fail "a stored language pick changed the document"
 
 # A repeat request is confirmed with an empty 304 that still describes the body.
-confirmed=$(request -o /dev/null -w '%{http_code} %{size_download} %header{etag} %header{content-type}' \
-  -H "If-None-Match: $etag" "$base/mcp-client.json") || fail "/mcp-client.json did not answer"
-[ "$confirmed" = "304 0 $etag application/json" ] ||
-  fail "/mcp-client.json answered '$confirmed' to its own validator, not 304 with no body"
+expect_reply '/mcp-client.json confirmed by its own validator' "304 0 $etag application/json" \
+  '%{http_code} %{size_download} %header{etag} %header{content-type}' \
+  -H "If-None-Match: $etag" "$base/mcp-client.json"
 
 # A change in the repository reaches the address on the site's own refresh, with nobody touching the
 # site, and the validator moves with the bytes.
@@ -273,8 +267,8 @@ printf '404\n' | publish mcp-status
 absent_is() { [ "$(grep -c 'mcp-client.json unavailable' "$work/server.log" || true)" = "$1" ]; }
 served_is() { [ "$(grep -cE '^mcp-client\.json [0-9]+ bytes$' "$work/server.log" || true)" = "$1" ]; }
 until_true absent_is 2 || fail "a 404 from the file host was not logged as a failed fetch"
-status=$(request -o /dev/null -w '%{http_code}' "$base/mcp-client.json") || fail "/mcp-client.json did not answer"
-[ "$status" = "200" ] || fail "/mcp-client.json answered $status after a 404 from the file host"
+expect_reply '/mcp-client.json after a 404 from the file host' '200' '%{http_code}' \
+  "$base/mcp-client.json"
 request --fail -o "$work/mcp-client.json" "$base/mcp-client.json" || fail "/mcp-client.json did not answer"
 cmp -s "$work/mcp-client.json" "$work/published.json" || fail "a failed fetch replaced the document"
 
@@ -290,9 +284,8 @@ cmp -s "$work/mcp-client.json" "$work/published.json" || fail "an empty document
 # The beacon's document is written by the beacon's own deployment to a file on this machine. With no
 # file yet the address answers 404, and that 404 must not be cached.
 beacon_file="$work/beacon.json"
-missing=$(request -o /dev/null -w '%{http_code} %{redirect_url} %header{cache-control}' "$base/beacon.json") ||
-  fail "/beacon.json did not answer"
-[ "$missing" = "404  no-store" ] || fail "/beacon.json answered '$missing' before the file existed"
+expect_reply '/beacon.json before the file existed' '404  no-store' \
+  '%{http_code} %{redirect_url} %header{cache-control}' "$base/beacon.json"
 
 # The beacon's deployment writes the file by a rename, so a request never sees a half-written one.
 publish_beacon() { cat > "$beacon_file.tmp" && mv "$beacon_file.tmp" "$beacon_file"; }
@@ -310,9 +303,8 @@ absent_beacon_is 1 || fail "the absent document was not logged exactly once"
 # byte-order mark or a newline. Written without a trailing newline, so an added one would show.
 printf '%s' '{"address":"178.62.30.96:4433","fingerprint":"3f1c0a9b7d2e4f5061728394a5b6c7d8e9f0a1b2c3d4e5f60718293a4b5c6d7e"}' |
   publish_beacon
-answered=$(request -o /dev/null -w '%{http_code} %{content_type} %{redirect_url} %header{cache-control}' \
-  "$base/beacon.json") || fail "/beacon.json did not answer"
-[ "$answered" = "200 application/json  public, max-age=60" ] || fail "/beacon.json answered '$answered'"
+expect_reply '/beacon.json' '200 application/json  public, max-age=60' \
+  '%{http_code} %{content_type} %{redirect_url} %header{cache-control}' "$base/beacon.json"
 
 # The bytes a client receives are the file's even when it offers an encoding: a reader compares the
 # document's bytes with the fingerprint it names, so it is never re-encoded.
@@ -334,10 +326,10 @@ etag=$(header_of etag "$base/beacon.json") || fail "/beacon.json did not answer"
 [ -n "$etag" ] || fail "/beacon.json sent no ETag"
 
 # A repeat request is confirmed with an empty 304 that still describes the body.
-confirmed=$(request -o /dev/null -w '%{http_code} %{size_download} %header{etag} %header{content-type} %header{cache-control}' \
-  -H "If-None-Match: $etag" "$base/beacon.json") || fail "/beacon.json did not answer"
-[ "$confirmed" = "304 0 $etag application/json public, max-age=60" ] ||
-  fail "/beacon.json answered '$confirmed' to its own validator, not 304 with no body"
+expect_reply '/beacon.json confirmed by its own validator' \
+  "304 0 $etag application/json public, max-age=60" \
+  '%{http_code} %{size_download} %header{etag} %header{content-type} %header{cache-control}' \
+  -H "If-None-Match: $etag" "$base/beacon.json"
 published_is 1 || fail "an unchanged document was logged as published again"
 
 # The file is read again when it changes, so a rotation reaches the address without a restart.
@@ -353,38 +345,33 @@ rotated_is 1 || fail "a changed fingerprint was not logged as a change"
 # A file that is gone is a document that is gone: the copy read before it must not outlive it, and
 # the answer must not be stored.
 rm -f "$beacon_file"
-missing=$(request -o /dev/null -w '%{http_code} %header{cache-control}' "$base/beacon.json") ||
-  fail "/beacon.json did not answer after the file was removed"
-[ "$missing" = "404 no-store" ] || fail "/beacon.json answered '$missing' after the file was removed"
+expect_reply '/beacon.json after the file was removed' '404 no-store' \
+  '%{http_code} %header{cache-control}' "$base/beacon.json"
 absent_beacon_is 2 || fail "the document's disappearance was not logged as a change"
 
 # A path that is not a file at all is refused rather than served.
 mkdir "$beacon_file"
-missing=$(request -o /dev/null -w '%{http_code} %header{cache-control}' "$base/beacon.json") ||
-  fail "/beacon.json did not answer for an unreadable file"
-[ "$missing" = "404 no-store" ] || fail "/beacon.json answered '$missing' for an unreadable file"
+expect_reply '/beacon.json for an unreadable file' '404 no-store' \
+  '%{http_code} %header{cache-control}' "$base/beacon.json"
 rmdir "$beacon_file"
 
 # A file that is not the object the beacon writes is no document, and no last-known-good copy stands
 # in for it: an empty object, a list, a missing or mistyped field and a broken file all answer 404.
 for broken in '{}' '[]' 'null' 'not json' '{"fingerprint":"3f1c"}' '{"address":1,"fingerprint":"3f1c"}'; do
   printf '%s' "$broken" | publish_beacon
-  missing=$(request -o /dev/null -w '%{http_code} %header{cache-control}' "$base/beacon.json") ||
-    fail "/beacon.json did not answer for '$broken'"
-  [ "$missing" = "404 no-store" ] || fail "/beacon.json answered '$missing' for '$broken'"
+  expect_reply "/beacon.json for '$broken'" '404 no-store' \
+    '%{http_code} %header{cache-control}' "$base/beacon.json"
 done
 # Bytes that are not UTF-8 are not a document either: the decoder refuses them rather than guessing.
 printf '{"address":"\xff","fingerprint":"3f1c"}' | publish_beacon
-missing=$(request -o /dev/null -w '%{http_code} %header{cache-control}' "$base/beacon.json") ||
-  fail "/beacon.json did not answer for invalid bytes"
-[ "$missing" = "404 no-store" ] || fail "/beacon.json answered '$missing' for invalid bytes"
+expect_reply '/beacon.json for invalid bytes' '404 no-store' \
+  '%{http_code} %header{cache-control}' "$base/beacon.json"
 
 # The file's return is seen at once, without a restart, and the bytes are again the file's.
 publish_beacon <<'JSON'
 {"address":"178.62.30.96:4433","fingerprint":"9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d3c2b1a0f9e8d","updated":"2026-12-09"}
 JSON
-served=$(request -o /dev/null -w '%{http_code}' "$base/beacon.json") || fail "/beacon.json did not answer"
-[ "$served" = "200" ] || fail "/beacon.json answered $served after the file was written again"
+expect_reply '/beacon.json after the file was written again' '200' '%{http_code}' "$base/beacon.json"
 request --fail -o "$work/served-beacon.json" "$base/beacon.json" || fail "/beacon.json did not answer"
 cmp -s "$work/served-beacon.json" "$beacon_file" || fail "the document served is not the file's bytes"
 published_is 2 || fail "the document's return was not logged as a change"
@@ -446,12 +433,9 @@ for path in /en/unknown/ /xx/automations/ /en/automations/extra /no-such-page; d
 done
 
 # A page is retrieved, never submitted: every other method is refused, even a conditional one.
-posted=$(request -o /dev/null -w '%{http_code} %header{allow}' -X POST "$base/") ||
-  fail "a POST did not answer"
-[ "$posted" = "405 GET, HEAD" ] || fail "a POST answered '$posted', not 405 with Allow: GET, HEAD"
-posted=$(request -o /dev/null -w '%{http_code} %header{allow}' -X POST -H 'If-None-Match: *' "$base/") ||
-  fail "a conditional POST did not answer"
-[ "$posted" = "405 GET, HEAD" ] || fail "a conditional POST answered '$posted', not 405 with Allow: GET, HEAD"
+expect_reply 'a POST' '405 GET, HEAD' '%{http_code} %header{allow}' -X POST "$base/"
+expect_reply 'a conditional POST' '405 GET, HEAD' '%{http_code} %header{allow}' \
+  -X POST -H 'If-None-Match: *' "$base/"
 
 # A site whose release check has never succeeded still serves, and leaves the failure in the log.
 kill "$pid" 2>/dev/null || true
@@ -460,8 +444,7 @@ start_site "$work/server.log" "the artifact did not start without a release" \
   RELEASE_API="http://127.0.0.1:1/releases/latest" MCP_CLIENT_URL="http://127.0.0.1:1/mcp-client.json" \
   RELEASE_INTERVAL_MS=200 MCP_CLIENT_INTERVAL_MS=200 BEACON_FILE="$work/no-beacon.json"
 
-status=$(request --fail -o /dev/null -w '%{http_code}' "$base/en/") || fail "/en/ did not answer without a release"
-[ "$status" = "200" ] || fail "/en/ answered $status without a release"
+expect_reply '/en/ without a release' '200' '%{http_code}' "$base/en/"
 until_true grep -q 'release check failed' "$work/server.log" ||
   fail "an unreachable GitHub left no line in the service log"
 until_true grep -q 'mcp-client.json unavailable' "$work/server.log" ||

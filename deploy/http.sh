@@ -36,6 +36,16 @@ header_of() { # <name> [curl args...]
   request --fail -o /dev/null -w "%header{$name}" "$@"
 }
 
+# A reply asserted on its status and every field its format names. The format must carry
+# %{http_code}, so a status is always compared; a 404 or 500 is an answer to assert, not a failure.
+expect_reply() { # <label> <expected> <format> [curl args...]
+  local label=$1 expected=$2 format=$3 got
+  shift 3
+  [[ $format == *'%{http_code}'* ]] || fail "expect_reply needs %{http_code} in its format"
+  got=$(request -o /dev/null -w "$format" "$@") || fail "$label did not answer"
+  [ "$got" = "$expected" ] || fail "$label answered '$got', not '$expected'"
+}
+
 expect_header() { # <label> <name> <expected> [curl args...]
   local label=$1 name=$2 expected=$3 value
   shift 3
@@ -77,13 +87,11 @@ expect_cookie_rules() { # <base> [curl args...]
 # four attributes, no expiry, and nothing else. <address> is a language or a language/page path with no
 # leading slash; the pick's language is its first segment.
 expect_pick() { # <base> <address> [curl args...]
-  local base=$1 address=$2 lang picked cookie
+  local base=$1 address=$2 lang cookie
   shift 2
   lang=${address%%/*}
-  picked=$(request -o /dev/null -w '%{http_code} %{redirect_url} %header{cache-control}' "$@" \
-    "$base/$address/?lang=$lang") || fail "a pick on /$address/ did not answer"
-  [ "$picked" = "302 $base/$address/ no-store" ] ||
-    fail "a pick on /$address/ answered '$picked', not '302 $base/$address/ no-store'"
+  expect_reply "a pick on /$address/" "302 $base/$address/ no-store" \
+    '%{http_code} %{redirect_url} %header{cache-control}' "$@" "$base/$address/?lang=$lang"
   cookie=$(set_cookie_of "$@" "$base/$address/?lang=$lang") || fail "a pick on /$address/ did not answer"
   [ "${cookie#*: }" = "lang-choice=$lang; Path=/; Secure; HttpOnly; SameSite=Lax" ] ||
     fail "a pick on /$address/ wrote '$cookie', not the session cookie with Path=/, Secure, HttpOnly and SameSite=Lax"
@@ -95,13 +103,13 @@ expect_pick() { # <base> <address> [curl args...]
 # though it is only ever read at the root, so neither a language address nor a capability page can
 # let it win.
 expect_mismatched_marker() { # <base> <address> <marker> [curl args...]
-  local base=$1 address=$2 marker=$3 page body cookies
+  local base=$1 address=$2 marker=$3 lang body cookies
   shift 3
-  page=${address%%/*}
+  lang=${address%%/*}
   body=$(request --fail "$@" -H "Cookie: lang-choice=$marker" "$base/$address/?lang=$marker") ||
     fail "/$address/ with a mismatched marker did not answer"
   case $body in
-    *"<html lang=\"$page\""*) ;;
+    *"<html lang=\"$lang\""*) ;;
     *) fail "a mismatched marker left /$address/" ;;
   esac
   cookies=$(set_cookie_of "$@" -H "Cookie: lang-choice=$marker" "$base/$address/?lang=$marker") ||
@@ -118,9 +126,9 @@ snapshot() { # [curl args...]
 }
 
 # A matching validator is confirmed with an empty 304 that repeats everything describing the body: one
-# unconditional snapshot reads the validator beside the five headers it describes, and one conditional
-# snapshot repeats them. The page's release version arrives on its own schedule, so a page that
-# changed between the two snapshots is read again rather than failed — a deploy must not go red
+# unconditional snapshot reads the validator beside the four other headers it describes, and one
+# conditional snapshot repeats them. The page's release version arrives on its own schedule, so a page
+# that changed between the two snapshots is read again rather than failed — a deploy must not go red
 # because the site did the right thing.
 expect_confirmation() { # <label> [curl args...]
   local label=$1 attempt reason i before after before_fields after_fields
@@ -295,8 +303,11 @@ expect_capability_page() { # <base> <language/slug> [curl args...]
   expect_icons_declared "/$address/" "$body"
   location=$(header_of location "$@" "$base/$address") || fail "/$address did not answer"
   [ -z "$location" ] || fail "/$address redirected to '$location'; both forms must answer the page"
-  expect_header "/$address/" content-encoding br "$@" -H 'Accept-Encoding: br' "$base/$address/"
-  expect_header "/$address/" vary 'Accept-Encoding' "$@" "$base/$address/"
-  expect_header "/$address/" cache-control 'private, max-age=60, must-revalidate' "$@" "$base/$address/"
+  expect_reply "/$address/ with br" '200 [br] Accept-Encoding private, max-age=60, must-revalidate' \
+    '%{http_code} [%header{content-encoding}] %header{vary} %header{cache-control}' \
+    "$@" -H 'Accept-Encoding: br' "$base/$address/"
+  expect_reply "/$address/ without an encoding" '200 [] Accept-Encoding private, max-age=60, must-revalidate' \
+    '%{http_code} [%header{content-encoding}] %header{vary} %header{cache-control}' \
+    "$@" "$base/$address/"
   expect_confirmation "/$address/" "$@" -H 'Accept-Encoding: br' "$base/$address/"
 }
