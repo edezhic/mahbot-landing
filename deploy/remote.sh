@@ -17,11 +17,7 @@ CERT_WAIT=90
 
 action=${1:?usage: remote.sh install|rollback}
 release=${2:-}
-live=""
 switched=0
-staging=""
-unit=""
-caddy_tmp=""
 
 log() { printf '%s\n' "$*" >&2; }
 emit() { printf '%s=%s\n' "$1" "$2"; }
@@ -50,7 +46,7 @@ app_answers() {
 }
 
 # The commit of the release that is serving now, or `none` when nothing is installed. Anything else
-# is unreadable, and the caller must fail rather than read it as a first install.
+# is unreadable: install must fail rather than read it as a first install, while rollback tolerates it.
 current_release() {
   local target
   if [ ! -L "$APP_DIR/current" ] && [ ! -e "$APP_DIR/current" ]; then
@@ -191,8 +187,9 @@ rollback_site() {
   fi
 
   if [ "$live" = "$release" ]; then
-    # This run reinstalled the release that was already serving: keep it, and put back the binary
-    # it replaced if the new one never answered.
+    # This run reinstalled the release that was already serving: keep it and put back the binary the
+    # run moved aside, whenever `.old` is still present (a TLS failure after the new one answered
+    # counts too). A successful run removes `.old` instead.
     if [ -f "$target/.mahbot-landing.old" ]; then
       mv -f "$target/.mahbot-landing.old" "$target/mahbot-landing" ||
         log "could not put back the binary that was serving before the run"
@@ -308,8 +305,8 @@ install_site() {
   fi
   target=$RELEASES/$release
   install -d -m 755 "$target"
-  # A re-run of the commit that is already serving keeps the binary that works until the new one
-  # has answered.
+  # A re-run of the commit that is already serving moves the working binary aside so rollback can
+  # restore it, then installs the new one in its place; `.old` is removed once the run succeeds.
   if [ "$live" = "$release" ] && [ -f "$target/mahbot-landing" ]; then
     mv -f "$target/mahbot-landing" "$target/.mahbot-landing.old"
     switched=1
