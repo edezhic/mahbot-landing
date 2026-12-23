@@ -142,10 +142,11 @@ with its own content type and `Cache-Control: public, max-age=86400`.
 installs it on the droplet. It runs on every push to `main` and on manual dispatch; a manual run with
 **build only** checked compiles and smoke-tests the artifact and touches nothing else.
 
-The build pins Bun 1.4.5 and runs `bun build --compile --target=bun-linux-x64-baseline` — never
-`bun start`. The baseline target does not require AVX2; autoloading of `.env` and `bunfig.toml` is
-disabled, so only the unit's environment configures the binary. The build job runs the static-site
-check and smoke-tests the compiled artifact against a stub for the release and the MCP client document.
+The build pins Bun 1.4.5 and runs `bun build --compile --target=bun-linux-x64-baseline
+--no-compile-autoload-dotenv --no-compile-autoload-bunfig --outfile mahbot-landing server.ts` — never
+`bun start`. The two `--no-compile-autoload-*` flags disable autoloading of `.env` and `bunfig.toml`,
+so only the unit's environment configures the binary. The build job runs the static-site check and
+smoke-tests the compiled artifact against a stub for the release and the MCP client document.
 The deploy job uploads the artifact, installs it after a checksum check, verifies the public site, and
 rolls back to the release that was serving before if verification fails.
 

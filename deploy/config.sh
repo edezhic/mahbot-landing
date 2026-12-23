@@ -27,11 +27,9 @@ fi
 
 if [ "${#missing[@]}" -gt 0 ]; then
   message="The deployment credentials are incomplete: missing ${missing[*]}."
-  for name in "${missing[@]}"; do
-    if [ "$name" = DEPLOY_HOST_KEY ]; then
-      message+=" Store the single known_hosts line printed by 'ssh-keyscan -t ed25519 <host>'. If the droplet was rebuilt, its key changed: check the new key out of band and update the secret."
-    fi
-  done
+  case " ${missing[*]} " in
+    *" DEPLOY_HOST_KEY "*) message+=" Store the single known_hosts line printed by 'ssh-keyscan -t ed25519 <host>'. If the droplet was rebuilt, its key changed: check the new key out of band and update the secret." ;;
+  esac
   fail "$message"
 fi
 

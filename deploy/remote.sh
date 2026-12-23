@@ -51,7 +51,7 @@ app_answers() {
 
 # The commit of the release that is serving now, or `none` when nothing is installed. Anything else
 # is unreadable, and the caller must fail rather than read it as a first install.
-live_release() {
+current_release() {
   local target
   if [ ! -L "$APP_DIR/current" ] && [ ! -e "$APP_DIR/current" ]; then
     printf 'none\n'
@@ -212,11 +212,11 @@ rollback_site() {
   if [ ! -d "$RELEASES/$live" ]; then
     rollback_failed \
       "the release that was serving before the run ($live) is gone; the site may be down" \
-      "$(live_release 2>/dev/null || printf 'unknown')"
+      "$(current_release 2>/dev/null || printf 'unknown')"
     return 1
   fi
 
-  current=$(live_release 2>/dev/null || true)
+  current=$(current_release 2>/dev/null || true)
   if [ "$current" = "$live" ]; then
     log "$live is already current; nothing to switch"
     mode=kept
@@ -226,7 +226,7 @@ rollback_site() {
   else
     rm -f "$APP_DIR/current.tmp"
     rollback_failed "could not switch the current release back to $live" \
-      "$(live_release 2>/dev/null || printf 'unknown')"
+      "$(current_release 2>/dev/null || printf 'unknown')"
     return 1
   fi
   rm -rf "$target"
@@ -241,16 +241,15 @@ rollback_site() {
 }
 
 # Removes what a failed or interrupted attempt leaves behind, so staging cannot accumulate: partial
-# uploads, temporary links, temp unit and proxy files, releases nothing points at, and the state
-# files of the layout before this one. The artifact this run is installing is the one that survives.
+# uploads, temporary links, temp unit and proxy files, and releases nothing points at. The artifact
+# this run is installing is the one that survives.
 sweep() { # <artifact>
   local path artifact=${1:?sweep needs the artifact this run is installing}
-  rm -rf "$RELEASES"/.*.part "$APP_DIR/current.tmp" "$APP_DIR/had-live" "$APP_DIR/previous"
+  rm -rf "$RELEASES"/.*.part "$APP_DIR/current.tmp"
   rm -rf /etc/systemd/system/."$SERVICE".* /etc/caddy/.Caddyfile.*
   for path in /root/mahbot-landing-*; do
     [ -e "$path" ] || continue
-    if [ "$path" = "$artifact" ]; then continue; fi
-    rm -rf "$path"
+    [ "$path" = "$artifact" ] || rm -rf "$path"
   done
   prune "$live"
 }
@@ -281,7 +280,7 @@ install_site() {
 
   # What is serving now travels with the run: the rollback step is told what to put back instead of
   # reading it back from the machine. An unreadable state must never pass for a first install.
-  live=$(live_release) ||
+  live=$(current_release) ||
     { log "cannot read the release that is serving; refusing to touch the site"; exit 1; }
   emit LIVE "$live"
   log "the release serving before this run: $live"
