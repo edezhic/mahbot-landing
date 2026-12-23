@@ -11,7 +11,7 @@ call to action.
 bun start
 ```
 
-That builds `dist/` and serves the site on <http://127.0.0.1:8794/>. Bun 1.2 or newer is the only
+That builds `dist/` and serves the site on <http://127.0.0.1:8794/>. Bun 1.4 or newer is the only
 requirement; the project has no dependencies.
 
 - `PORT` — port to listen on, default `8794` (`0` asks the operating system for a free port); `HOST` —
@@ -145,7 +145,9 @@ installs it on the droplet. It runs on every push to `main` and on manual dispat
 The build pins Bun 1.4.5 and runs `bun build --compile --target=bun-linux-x64-baseline
 --no-compile-autoload-dotenv --no-compile-autoload-bunfig --outfile mahbot-landing server.ts` — never
 `bun start`. The two `--no-compile-autoload-*` flags disable autoloading of `.env` and `bunfig.toml`,
-so only the unit's environment configures the binary. The build job runs the static-site check and
+so only the unit's environment configures the binary. On Bun 1.4 the x64 binary itself targets Nehalem
+(SSE4.2) and selects AVX2 or AVX-512 at runtime, so it needs no AVX2; `-baseline` is kept as a
+backward-compatibility alias for that same binary. The build job runs the static-site check and
 smoke-tests the compiled artifact against a stub for the release and the MCP client document.
 The deploy job uploads the artifact, installs it after a checksum check, verifies the public site, and
 rolls back to the release that was serving before if verification fails.
