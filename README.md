@@ -204,10 +204,10 @@ place, so HSTS and the proxy's settings outlive it.
 
 ### First deploy
 
-Set the four secrets and the `SITE_DOMAIN` variable, then push to `main` (or run the workflow manually
-with **build only** unchecked). The first run is green only once the certificates exist for both names,
-so a domain whose DNS does not resolve to the droplet yet shows up as a red deploy that says TLS is the
-reason.
+Set the deployment secrets and the `SITE_DOMAIN` variable, then push to `main` (or run the workflow
+manually with **build only** unchecked). The first run is green only once the certificates exist for
+both names, so a domain whose DNS does not resolve to the droplet yet shows up as a red deploy that
+says TLS is the reason.
 
 ## Content
 

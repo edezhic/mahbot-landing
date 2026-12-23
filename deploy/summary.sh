@@ -104,7 +104,7 @@ deploy_summary() {
     skip)
       echo "**Skipped:** no server is configured. The static-site check, build and smoke passed; nothing was sent to a server."
       echo
-      echo "Set the four deployment secrets and the \`SITE_DOMAIN\` variable to deploy."
+      echo "Set the deployment secrets and the \`SITE_DOMAIN\` variable to deploy."
       return
       ;;
     deploy) ;;
