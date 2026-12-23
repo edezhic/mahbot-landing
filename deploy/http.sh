@@ -57,6 +57,27 @@ set_cookie_of() { # [curl args...]; prints Set-Cookie lines, nonzero when the re
   printf '%s\n' "$headers" | tr -d '\r' | grep -i '^set-cookie:' || true
 }
 
+# The language cookie is a session preference written only by a pick: a page view must never set it, a
+# pick redirects to the language address without caching, and the whole Set-Cookie header is asserted
+# — the four attributes, no expiry, and nothing else. A request that does not answer fails the run, so
+# an absent header is never mistaken for silence.
+expect_cookie_rules() { # <base> [curl args...]
+  local base=$1 cookies lang picked cookie
+  shift
+  for lang in en ru es; do
+    cookies=$(set_cookie_of "$@" "$base/$lang/") || fail "$base/$lang/ did not answer"
+    [ -z "$cookies" ] || fail "$base/$lang/ set a cookie on a plain visit"
+  done
+  cookies=$(set_cookie_of "$@" "$base/") || fail "$base/ did not answer"
+  [ -z "$cookies" ] || fail "$base/ set a cookie on a plain visit"
+  picked=$(request -o /dev/null -w '%{http_code} %{redirect_url} %header{cache-control}' "$@" "$base/ru/?lang=ru") ||
+    fail "a pick did not answer"
+  [ "$picked" = "302 $base/ru/ no-store" ] || fail "a pick answered '$picked'"
+  cookie=$(set_cookie_of "$@" "$base/ru/?lang=ru") || fail "a pick did not answer"
+  [ "${cookie#*: }" = "lang-choice=ru; Path=/; Secure; HttpOnly; SameSite=Lax" ] ||
+    fail "a pick wrote '$cookie', not the session cookie with Path=/, Secure, HttpOnly and SameSite=Lax"
+}
+
 # A matching validator is confirmed with an empty 304 that repeats everything describing the body.
 # The validator is read for itself, immediately before the conditional request: the page's release
 # version arrives on its own schedule, so a page that changed between two requests of this check is
@@ -127,7 +148,6 @@ expect_png() { # <label> <file> <size> <colour type>
 # script, a content image, a font or an embed would each be another request, so none is allowed.
 expect_self_contained() { # <label> <body> [<canonical path>, default /en/] [<scripts>, default 1]
   local label=$1 body=$2 path=${3:-/en/} scripts=${4:-1}
-  # A content image, a font or an embed would each be another request.
   local external='<(img|iframe|video|audio|picture|source|embed|object)\b|srcset|@font-face|@import|rel="preload"|fonts\.(googleapis|gstatic)'
   case $body in *'<style>'*) ;; *) fail "$label does not inline its styles" ;; esac
   case $body in
@@ -184,6 +204,17 @@ expect_icons_declared() { # <label> <body>
   case $2 in
     *'<link rel="icon" href="/favicon.ico"'*) fail "$1 declares the heavy ICO as its tab icon" ;;
   esac
+}
+
+# A landing page in one language: it carries that language, is self-contained with its one script, and
+# declares its icons.
+expect_landing_page() { # <base> <lang> [curl args...]
+  local base=$1 lang=$2 body
+  shift 2
+  body=$(request --fail "$@" "$base/$lang/") || fail "$base/$lang/ did not answer"
+  case $body in *"<html lang=\"$lang\""*) ;; *) fail "$base/$lang/ did not carry lang=$lang" ;; esac
+  expect_self_contained "$base/$lang/" "$body" "/$lang/"
+  expect_icons_declared "$base/$lang/" "$body"
 }
 
 # A capability page makes the same promises as a landing page and one of its own: it does not depend on

@@ -282,7 +282,7 @@ cp "$work/stub/mcp-body" "$work/published.json"
 # drop the copy: the failure is logged once more, and the last good bytes keep being served.
 printf '404\n' | publish mcp-status
 absent_is() { [ "$(grep -c 'mcp-client.json unavailable' "$work/server.log" || true)" = "$1" ]; }
-served_is() { [ "$(grep -c ' bytes$' "$work/server.log" || true)" = "$1" ]; }
+served_is() { [ "$(grep -cE '^mcp-client\.json [0-9]+ bytes$' "$work/server.log" || true)" = "$1" ]; }
 until_true absent_is 2 || fail "a 404 from the file host was not logged as a failed fetch"
 status=$(request -o /dev/null -w '%{http_code}' "$base/mcp-client.json") || fail "/mcp-client.json did not answer"
 [ "$status" = "200" ] || fail "/mcp-client.json answered $status after a 404 from the file host"
@@ -400,10 +400,8 @@ request --fail -o "$work/served-beacon.json" "$base/beacon.json" || fail "/beaco
 cmp -s "$work/served-beacon.json" "$beacon_file" || fail "the document served is not the file's bytes"
 published_is 2 || fail "the document's return was not logged as a change"
 
-# One line per state change and none per request. No line ends with a byte count: the smoke run counts
-# the lines that do to follow the client document.
+# One line per state change and none per request.
 absent_beacon_is 2 || fail "the absent document was not logged once per state change"
-served_is 3 || fail "the beacon's log lines changed the byte-count lines"
 
 # A language address is briefly fresh; the entry is confirmed on every visit.
 expect_header '/en/' cache-control 'private, max-age=60, must-revalidate' "$base/en/"
@@ -415,22 +413,8 @@ for header in Accept-Encoding User-Agent Accept-Language Cookie; do
 done
 
 # The language cookie is a session preference written only by a pick in the switcher: a page view
-# must never set it, and a stored pick must not override an address the visitor asked for. A
-# request that does not answer fails the run, so an absent header is never mistaken for silence.
-for lang in en ru es; do
-  cookies=$(set_cookie_of "$base/$lang/") || fail "/$lang/ did not answer"
-  [ -z "$cookies" ] || fail "/$lang/ set a cookie on a plain visit"
-done
-cookies=$(set_cookie_of "$base/") || fail "/ did not answer"
-[ -z "$cookies" ] || fail "/ set a cookie on a plain visit"
-
-picked=$(request --fail -o /dev/null -w '%{http_code} %{redirect_url} %header{cache-control}' "$base/ru/?lang=ru") ||
-  fail "a pick did not answer"
-[ "$picked" = "302 $base/ru/ no-store" ] || fail "a pick answered '$picked'"
-
-cookie=$(set_cookie_of "$base/ru/?lang=ru") || fail "a pick did not answer"
-[ "${cookie#*: }" = "lang-choice=ru; Path=/; Secure; HttpOnly; SameSite=Lax" ] ||
-  fail "a pick wrote '$cookie', not the session cookie with Path=/, Secure, HttpOnly and SameSite=Lax"
+# must never set it, and a stored pick must not override an address the visitor asked for.
+expect_cookie_rules "$base"
 
 # An explicit address wins over a stored pick, and a marker naming another language moves nobody.
 body=$(request --fail -H 'Cookie: lang-choice=es' "$base/ru/?lang=es") ||
@@ -444,10 +428,7 @@ landed=$(request --fail --location "$base/ru/?lang=ru") || fail "a pick did not 
 case $landed in *'<html lang="ru"'*) ;; *) fail "a pick did not land on the Russian page" ;; esac
 
 for lang in ru es; do
-  body=$(request --fail "$base/$lang/") || fail "/$lang/ did not answer"
-  case $body in *"<html lang=\"$lang\""*) ;; *) fail "/$lang/ did not carry lang=$lang" ;; esac
-  expect_self_contained "/$lang/" "$body" "/$lang/"
-  expect_icons_declared "/$lang/" "$body"
+  expect_landing_page "$base" "$lang"
 done
 
 # The icons are separate files with their own types and a day's cache; the bytes are the vendored

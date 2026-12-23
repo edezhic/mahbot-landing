@@ -41,16 +41,8 @@ expect_redirect() { # <url> <expected location> [curl args...]
 target="https://$SITE_DOMAIN/en/?probe=1"
 expect_redirect "http://$SITE_DOMAIN/en/?probe=1" "$target" "${http[@]}"
 
-expect_page() { # <lang>
-  local lang=$1 body
-  body=$(request --fail "${https[@]}" "$base/$lang/") || fail "$base/$lang/ did not answer with a valid certificate"
-  case $body in *"<html lang=\"$lang\""*) ;; *) fail "$base/$lang/ did not carry lang=$lang" ;; esac
-  expect_self_contained "$base/$lang/" "$body" "/$lang/"
-  expect_icons_declared "$base/$lang/" "$body"
-}
-
 for lang in en ru es; do
-  expect_page "$lang"
+  expect_landing_page "$base" "$lang" "${https[@]}"
 done
 
 # The twelve capability pages answer the same way over HTTPS: their language, their canonical address,
@@ -101,26 +93,12 @@ expect_header 'a request without Accept-Encoding' content-encoding '' "${https[@
 # The current validator is confirmed with an empty 304 that repeats everything describing the body.
 expect_confirmation '/en/' "${https[@]}" -H 'Accept-Encoding: br' "$base/en/"
 
-# The language cookie is a session preference written only by a pick. A page view must never set it,
+# The language cookie is a session preference written only by a pick: a page view must never set it,
 # and over HTTPS the pick must be Secure.
-for lang in en ru es; do
-  cookies=$(set_cookie_of "${https[@]}" "$base/$lang/") || fail "$base/$lang/ did not answer"
-  [ -z "$cookies" ] || fail "$base/$lang/ set a cookie on a plain visit"
-done
-cookies=$(set_cookie_of "${https[@]}" "$base/") || fail "$base/ did not answer"
-[ -z "$cookies" ] || fail "$base/ set a cookie on a plain visit"
+expect_cookie_rules "$base" "${https[@]}"
 
 # The entry answers by the cookie and by the browser's preferences, so a cache in front must be told.
 expect_header_has 'the entry' vary Cookie "${https[@]}" "$base/"
-
-pick=$(request -o /dev/null -w '%{http_code} %{redirect_url} %header{cache-control}' "${https[@]}" "$base/ru/?lang=ru") ||
-  fail "a pick in the switcher did not answer"
-[ "$pick" = "302 $base/ru/ no-store" ] || fail "a pick in the switcher answered '$pick'"
-
-# The whole header is asserted: the four attributes, no expiry, and nothing else.
-cookie=$(set_cookie_of "${https[@]}" "$base/ru/?lang=ru") || fail "a pick in the switcher did not answer"
-[ "${cookie#*: }" = "lang-choice=ru; Path=/; Secure; HttpOnly; SameSite=Lax" ] ||
-  fail "a pick wrote '$cookie', not the session cookie with Path=/, Secure, HttpOnly and SameSite=Lax"
 
 # www lands on the encrypted apex from both schemes; the proxy issues one certificate per hostname.
 expect_redirect "http://www.$SITE_DOMAIN/en/?probe=1" "$target" "${www_http[@]}"
