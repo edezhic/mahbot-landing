@@ -196,7 +196,6 @@ jobs:
           INSTALL_CURRENT: ${{ steps.install.outputs.current }}
           INSTALL_TLS: ${{ steps.install.outputs.tls }}
           VERIFY: ${{ steps.verify.outcome }}
-          ROLLBACK: ${{ steps.rollback.outcome }}
           ROLLBACK_MODE: ${{ steps.rollback.outputs.mode }}
           ROLLBACK_CURRENT: ${{ steps.rollback.outputs.current }}
           ACME_REASON: ${{ steps.install.outputs.acme_reason }}

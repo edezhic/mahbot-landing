@@ -15,7 +15,7 @@ build_summary() {
     *) echo "- Static site: not checked." ;;
   esac
   case ${COMPILE:-} in
-    success) echo "- Compiled \`server.ts\` into a Linux x86-64 binary${BYTES:+ ($BYTES bytes)}." ;;
+    success) echo "- Compiled \`server.ts\` into a Linux x86-64 binary${BYTES:+ ($BYTES)}." ;;
     failure) echo "- **Compilation failed.** See the step log." ;;
     *) echo "- Compilation: not run." ;;
   esac
@@ -80,16 +80,10 @@ install_failed() {
 }
 
 verify_failed() {
-  if [ "${ROLLBACK:-}" != success ]; then
-    echo "**Failed verification, and the rollback did not complete. The site may be down.**"
-    echo
-    echo "Check the droplet. The release that was serving before the run was \`${INSTALL_LIVE:-unknown}\`."
-    return
-  fi
   echo "**Failed verification.** The public check did not pass."
   echo
   outcome "${ROLLBACK_MODE:-}" "${ROLLBACK_CURRENT:-}" ||
-    echo "The rollback reported no outcome; check the droplet."
+    echo "**The rollback reported no outcome: the site may be down.** The release that was serving before the run was \`${INSTALL_LIVE:-unknown}\`; what is current now is \`${ROLLBACK_CURRENT:-unknown}\`. Check the droplet."
 }
 
 deployed() {
