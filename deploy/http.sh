@@ -6,9 +6,11 @@ guard_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
 request() { curl --silent --show-error --max-time 30 "$@"; }
 
-# Repeats a test until it passes, for about twenty seconds.
+# Repeats a test until it passes or a twenty-second deadline passes; a request already in flight when
+# the deadline hits still finishes, so the bound is the deadline plus one attempt.
 until_true() { # <command...>
-  for _ in $(seq 1 80); do
+  local deadline=$((SECONDS + 20))
+  while [ "$SECONDS" -lt "$deadline" ]; do
     "$@" && return 0
     sleep 0.25
   done
@@ -89,11 +91,12 @@ expect_pick() { # <base> <address> [curl args...]
 
 # A ?lang=<marker> naming a language other than the address's own is not a pick: the page keeps the
 # address's language and no cookie is written. <marker> is both the ?lang= value and the stored pick;
-# the page's language is the address's first segment. <stored-on-cookie-check> is 'yes' to send that
-# stored pick with the cookie check too, 'no' to leave the cookie check unaccompanied.
-expect_mismatched_marker() { # <base> <address> <marker> <stored-on-cookie-check: yes|no> [curl args...]
-  local base=$1 address=$2 marker=$3 stored_on_cookie=$4 page body cookies
-  shift 4
+# the page's language is the address's first segment. The stored pick is sent on both requests even
+# though it is only ever read at the root, so neither a language address nor a capability page can
+# let it win.
+expect_mismatched_marker() { # <base> <address> <marker> [curl args...]
+  local base=$1 address=$2 marker=$3 page body cookies
+  shift 3
   page=${address%%/*}
   body=$(request --fail "$@" -H "Cookie: lang-choice=$marker" "$base/$address/?lang=$marker") ||
     fail "/$address/ with a mismatched marker did not answer"
@@ -101,13 +104,8 @@ expect_mismatched_marker() { # <base> <address> <marker> <stored-on-cookie-check
     *"<html lang=\"$page\""*) ;;
     *) fail "a mismatched marker left /$address/" ;;
   esac
-  if [ "$stored_on_cookie" = yes ]; then
-    cookies=$(set_cookie_of "$@" -H "Cookie: lang-choice=$marker" "$base/$address/?lang=$marker") ||
-      fail "a mismatched marker on /$address/ did not answer"
-  else
-    cookies=$(set_cookie_of "$@" "$base/$address/?lang=$marker") ||
-      fail "a mismatched marker on /$address/ did not answer"
-  fi
+  cookies=$(set_cookie_of "$@" -H "Cookie: lang-choice=$marker" "$base/$address/?lang=$marker") ||
+    fail "a mismatched marker on /$address/ did not answer"
   [ -z "$cookies" ] || fail "a mismatched marker on /$address/ wrote a cookie"
 }
 

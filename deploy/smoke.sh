@@ -406,7 +406,7 @@ done
 expect_cookie_rules "$base"
 
 # An explicit address wins over a stored pick, and a marker naming another language moves nobody.
-expect_mismatched_marker "$base" ru es yes
+expect_mismatched_marker "$base" ru es
 
 landed=$(request --fail --location "$base/ru/?lang=ru") || fail "a pick did not land on a page"
 case $landed in *'<html lang="ru"'*) ;; *) fail "a pick did not land on the Russian page" ;; esac
@@ -435,7 +435,7 @@ case $landed in
 esac
 
 # A marker naming another language moves nobody, and a page view on a capability page sets no cookie.
-expect_mismatched_marker "$base" en/media es no
+expect_mismatched_marker "$base" en/media es
 cookies=$(set_cookie_of "$base/ru/documents/") || fail "/ru/documents/ did not answer"
 [ -z "$cookies" ] || fail "/ru/documents/ set a cookie on a plain visit"
 
