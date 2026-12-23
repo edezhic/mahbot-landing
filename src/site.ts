@@ -1,5 +1,8 @@
 import styles from "./styles.css" with { type: "text" };
 import copyScript from "./copy.js" with { type: "text" };
+import faviconIco from "../assets/mb-icon.ico" with { type: "file" };
+import tabIcon from "../assets/favicon-32.png" with { type: "file" };
+import appleTouchIcon from "../assets/apple-touch-icon.png" with { type: "file" };
 import {
   LANGS,
   PAGES,
@@ -13,6 +16,13 @@ import {
   type Page,
 } from "./content";
 import type { Release } from "./release";
+
+/** The icons served at the site root: their address, embedded asset and content type. */
+export const ICONS = [
+  { path: "/favicon.ico", source: faviconIco, type: "image/vnd.microsoft.icon" },
+  { path: "/favicon-32.png", source: tabIcon, type: "image/png" },
+  { path: "/apple-touch-icon.png", source: appleTouchIcon, type: "image/png" },
+] as const;
 
 /** The stylesheet as delivered: its comments document the source, not the page. */
 const CSS = styles.replace(/\/\*[\s\S]*?\*\//g, "");

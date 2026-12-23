@@ -1,13 +1,10 @@
 import { createHash } from "node:crypto";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
-import faviconIco from "./assets/mb-icon.ico" with { type: "file" };
-import tabIcon from "./assets/favicon-32.png" with { type: "file" };
-import appleTouchIcon from "./assets/apple-touch-icon.png" with { type: "file" };
 import { readBeacon } from "./src/beacon";
 import { LANGS, PAGES, type Lang, type Page } from "./src/content";
 import { watchClientDocument } from "./src/mcp";
 import { watchRelease, type Release } from "./src/release";
-import { renderCapability, renderPage, type Install } from "./src/site";
+import { ICONS, renderCapability, renderPage, type Install } from "./src/site";
 
 const DEFAULT_PORT = 8794;
 const configuredPort = Number(process.env.PORT?.trim() || Number.NaN);
@@ -141,11 +138,8 @@ let site = build(null);
  * not part of any page, and no release changes them.
  */
 const ICON_CACHE = "public, max-age=86400";
-const icons: Record<string, { body: Uint8Array; type: string }> = {
-  "/favicon.ico": { body: await Bun.file(faviconIco).bytes(), type: "image/vnd.microsoft.icon" },
-  "/favicon-32.png": { body: await Bun.file(tabIcon).bytes(), type: "image/png" },
-  "/apple-touch-icon.png": { body: await Bun.file(appleTouchIcon).bytes(), type: "image/png" },
-};
+const icons: Record<string, { body: Uint8Array; type: string }> = {};
+for (const { path, source, type } of ICONS) icons[path] = { body: await Bun.file(source).bytes(), type };
 
 /** Brotli, then gzip, then no encoding at all: the cheapest coding the client says it accepts. */
 function negotiate(header: string | null): Encoding {

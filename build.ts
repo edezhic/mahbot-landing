@@ -1,17 +1,9 @@
 import { copyFile, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { LANGS, PAGES } from "./src/content";
-import { renderCapability, renderPage } from "./src/site";
+import { ICONS, renderCapability, renderPage } from "./src/site";
 
 const DIST = join(import.meta.dir, "dist");
-const ASSETS = join(import.meta.dir, "assets");
-
-/** The served icons and the vendored files they come from. */
-const ICONS = [
-  ["mb-icon.ico", "favicon.ico"],
-  ["favicon-32.png", "favicon-32.png"],
-  ["apple-touch-icon.png", "apple-touch-icon.png"],
-] as const;
 
 await rm(DIST, { recursive: true, force: true });
 await mkdir(DIST, { recursive: true });
@@ -30,9 +22,9 @@ for (const lang of LANGS) {
 await writeFile(join(DIST, "index.html"), renderPage("en", "both", null));
 
 // The icons are root-absolute files, so the static copy needs its own.
-for (const [from, to] of ICONS) await copyFile(join(ASSETS, from), join(DIST, to));
+for (const { path, source } of ICONS) await copyFile(source, join(DIST, path.slice(1)));
 
 console.log(
   `dist/: index.html, ${LANGS.map((lang) => `${lang}/`).join(" ")}, ` +
-    `${LANGS.length * PAGES.length} capability pages, ${ICONS.map(([, to]) => to).join(" ")}`,
+    `${LANGS.length * PAGES.length} capability pages, ${ICONS.map(({ path }) => path.slice(1)).join(" ")}`,
 );
