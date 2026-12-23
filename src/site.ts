@@ -105,11 +105,11 @@ const FLOW_TWO = `<svg class="flow-art flow-quiet" viewBox="0 0 260 110" aria-hi
           <path d="M90 78 H158"/><path class="head" d="M166 78 L158 74.5 L158 81.5 Z"/>
         </svg>`;
 
-/** The page's title, description and locale, for the head and the previews. */
-type Meta = { title: string; description: string; locale: string };
+/** The page's title and description, for the head and the previews. */
+type Meta = { title: string; description: string };
 
 /** The head every page shares; only what the page is about differs. */
-const head = ({ title, description, locale }: Meta, lang: Lang, canonical: string) => {
+const head = ({ title, description }: Meta, lang: Lang, canonical: string) => {
   const alternates = LANGS.filter((other) => other !== lang)
     .map((other) => `<meta property="og:locale:alternate" content="${content[other].locale}">`)
     .join("\n");
@@ -122,7 +122,7 @@ const head = ({ title, description, locale }: Meta, lang: Lang, canonical: strin
 <meta property="og:site_name" content="MahBot">
 <meta property="og:title" content="${title}">
 <meta property="og:description" content="${description}">
-<meta property="og:locale" content="${locale}">
+<meta property="og:locale" content="${content[lang].locale}">
 ${alternates}
 <meta name="twitter:card" content="summary">
 <link rel="canonical" href="${canonical}">
@@ -284,8 +284,9 @@ export function renderPage(lang: Lang, install: Install, release: Release | null
  */
 export function renderCapability(lang: Lang, page: Page, release: Release | null): string {
   const c = content[lang];
-  const { title, description, heading, intro, exchanges, examples, integrations, hardCases } =
+  const { description, heading, intro, exchanges, examples, integrations, hardCases } =
     c.pages[page];
+  const title = `MahBot — ${heading.toLowerCase()}`;
 
   const asked = exchanges.map((item) => exchange(c, item)).join("\n      ");
   const worked = examples.map(({ title, text }) => card("h2", title, text)).join("\n      ");
@@ -333,6 +334,6 @@ export function renderCapability(lang: Lang, page: Page, release: Release | null
     </p>
   </section>`;
 
-  const meta = { title, description, locale: c.locale };
+  const meta = { title, description };
   return shell(c, lang, `/${lang}/${page}/`, main, release, false, meta);
 }

@@ -21,10 +21,8 @@ type Example = { title: string; text: string };
 export type Exchange = { request: string; answer: string; how: string };
 
 type PageCopy = {
-  /** The tab title and the preview title: longer than the heading. */
-  title: string;
   description: string;
-  /** The page's one top-level heading. */
+  /** The page's one top-level heading; the tab title and og:title are `MahBot — ${heading.toLowerCase()}`. */
   heading: string;
   intro: string;
   /** The request → result exchanges, between the introduction and the worked examples. */
@@ -116,7 +114,6 @@ export const content: Record<Lang, Copy> = {
     hardCasesTitle: "The hard cases",
     pages: {
       automations: {
-        title: "MahBot — automations",
         description:
           "Routine work on a schedule: reports, documents, monitoring and the connections to the services you already use.",
         heading: "Automations",
@@ -181,7 +178,6 @@ export const content: Record<Lang, Copy> = {
         ],
       },
       software: {
-        title: "MahBot — software",
         description:
           "A development pipeline in your own folder: tickets, specialised agents, reviewers and a tester — finished work comes back, not a progress report.",
         heading: "Software",
@@ -242,7 +238,6 @@ export const content: Record<Lang, Copy> = {
         ],
       },
       documents: {
-        title: "MahBot — documents",
         description:
           "Contracts, invoices, reports, presentations, spreadsheets and forms — read, filled in, edited and produced as finished files.",
         heading: "Documents",
@@ -303,7 +298,6 @@ export const content: Record<Lang, Copy> = {
         ],
       },
       media: {
-        title: "MahBot — media",
         description:
           "Photos cleaned up, backgrounds cut out, creatives made from a brief, clips cut and assembled — images and video made and edited for you.",
         heading: "Media",
@@ -413,7 +407,6 @@ export const content: Record<Lang, Copy> = {
     hardCasesTitle: "Сложные задачи",
     pages: {
       automations: {
-        title: "MahBot — автоматизации",
         description:
           "Рутинная работа по расписанию: отчёты, документы, наблюдение и подключения к сервисам, которыми вы уже пользуетесь.",
         heading: "Автоматизации",
@@ -478,7 +471,6 @@ export const content: Record<Lang, Copy> = {
         ],
       },
       software: {
-        title: "MahBot — софт",
         description:
           "Конвейер разработки в вашей папке: тикеты, специализированные агенты, ревьюеры и тестировщик — на выходе готовая работа, а не отчёт о ходе.",
         heading: "Софт",
@@ -539,7 +531,6 @@ export const content: Record<Lang, Copy> = {
         ],
       },
       documents: {
-        title: "MahBot — документы",
         description:
           "Договоры, счета, отчёты, презентации, таблицы и формы — прочитать, заполнить, отредактировать и получить готовым файлом.",
         heading: "Документы",
@@ -600,7 +591,6 @@ export const content: Record<Lang, Copy> = {
         ],
       },
       media: {
-        title: "MahBot — медиа",
         description:
           "Фотографии в порядок, фон вырезан, креатив по брифу, ролик смонтирован — изображения и видео создаются и редактируются за вас.",
         heading: "Медиа",
@@ -710,7 +700,6 @@ export const content: Record<Lang, Copy> = {
     hardCasesTitle: "Los casos difíciles",
     pages: {
       automations: {
-        title: "MahBot — automatizaciones",
         description:
           "El trabajo rutinario según un calendario: informes, documentos, vigilancia y conexiones con los servicios que ya usas.",
         heading: "Automatizaciones",
@@ -775,7 +764,6 @@ export const content: Record<Lang, Copy> = {
         ],
       },
       software: {
-        title: "MahBot — software",
         description:
           "Un proceso de desarrollo en tu propia carpeta: tickets, agentes especializados, revisores y un probador; vuelve trabajo terminado, no un informe de progreso.",
         heading: "Software",
@@ -836,7 +824,6 @@ export const content: Record<Lang, Copy> = {
         ],
       },
       documents: {
-        title: "MahBot — documentos",
         description:
           "Contratos, facturas, informes, presentaciones, hojas de cálculo y formularios: leer, rellenar, editar y obtener un archivo terminado.",
         heading: "Documentos",
@@ -897,7 +884,6 @@ export const content: Record<Lang, Copy> = {
         ],
       },
       media: {
-        title: "MahBot — multimedia",
         description:
           "Fotos retocadas, fondos recortados, piezas creadas a partir de un brief, clips montados: imágenes y vídeo creados y editados para ti.",
         heading: "Multimedia",
