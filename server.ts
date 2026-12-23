@@ -10,7 +10,8 @@ const DEFAULT_PORT = 8794;
 const configuredPort = Number(process.env.PORT?.trim() || Number.NaN);
 /** `PORT=0` asks the operating system for a free port; the startup line reports the one it bound. */
 const PORT = Number.isInteger(configuredPort) && configuredPort >= 0 ? configuredPort : DEFAULT_PORT;
-const HOST = process.env.HOST ?? "127.0.0.1";
+/** An empty or blank HOST falls back to the documented IPv4 loopback default. */
+const HOST = process.env.HOST?.trim() || "127.0.0.1";
 
 /** Phones, tablets, consoles and TVs: some carry a desktop's tokens (an iPad has "Mac OS X", Android has "Linux"). */
 const NOT_A_COMPUTER =
@@ -296,16 +297,12 @@ const server = Bun.serve({
     const page = segments.length === 2 && isPage(segments[1]) ? segments[1] : null;
     if (lang && (page || segments.length === 1)) {
       const variant = page
-        ? site.capabilities.get(`${lang}/${page}`)
-        : site.pages.get(lang)?.[installFor(request.headers.get("user-agent"))];
-      if (variant) {
-        // A pick in the switcher is the only thing that writes the cookie: its link is the page's own
-        // address marked with the language it names. A marker naming another language moves nobody.
-        if (request.method === "GET" && url.searchParams.get("lang") === lang) {
-          return pick(lang, page);
-        }
-        return send(variant, lang, PAGE_CACHE, page ? CAPABILITY_VARY : PAGE_VARY, request);
-      }
+        ? site.capabilities.get(`${lang}/${page}`)!
+        : site.pages.get(lang)![installFor(request.headers.get("user-agent"))];
+      // A pick in the switcher is the only thing that writes the cookie: its link is the page's own
+      // address marked with the language it names. A marker naming another language moves nobody.
+      if (request.method === "GET" && url.searchParams.get("lang") === lang) return pick(lang, page);
+      return send(variant, lang, PAGE_CACHE, page ? CAPABILITY_VARY : PAGE_VARY, request);
     }
 
     // The MCP OAuth client document: the product's own file, passed on exactly as the repository
