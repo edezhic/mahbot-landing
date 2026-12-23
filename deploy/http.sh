@@ -62,14 +62,12 @@ set_cookie_of() { # [curl args...]; prints Set-Cookie lines, nonzero when the re
 # The language cookie is a session preference written only by a pick: a page view must never set it.
 # A request that does not answer fails the run, so an absent header is never mistaken for silence.
 expect_cookie_rules() { # <base> [curl args...]
-  local base=$1 cookies lang
+  local base=$1 cookies path
   shift
-  for lang in en ru es; do
-    cookies=$(set_cookie_of "$@" "$base/$lang/") || fail "$base/$lang/ did not answer"
-    [ -z "$cookies" ] || fail "$base/$lang/ set a cookie on a plain visit"
+  for path in en/ ru/ es/ ""; do
+    cookies=$(set_cookie_of "$@" "$base/$path") || fail "$base/$path did not answer"
+    [ -z "$cookies" ] || fail "$base/$path set a cookie on a plain visit"
   done
-  cookies=$(set_cookie_of "$@" "$base/") || fail "$base/ did not answer"
-  [ -z "$cookies" ] || fail "$base/ set a cookie on a plain visit"
   expect_pick "$base" ru "$@"
 }
 
@@ -107,48 +105,29 @@ expect_mismatched_marker() { # <base> <address> <marker> [curl args...]
   [ -z "$cookies" ] || fail "a mismatched marker on /$address/ wrote a cookie"
 }
 
-# A response snapshot for confirmation: the status and body size, then the five headers describing the
-# body, separated by | and closed by "end" so an absent last header stays a field of its own.
-snapshot() { # [curl args...]
-  local format='%{http_code} %{size_download}|%header{etag}|%header{vary}'
-  format+='|%header{cache-control}|%header{content-language}|%header{content-encoding}|end'
-  request --fail -o /dev/null -w "$format" "$@"
-}
-
 # A matching validator is confirmed with an empty 304 that repeats everything describing the body: one
-# unconditional snapshot reads the validator beside the four other headers it describes, and one
-# conditional snapshot repeats them. The page's release version arrives on its own schedule, so a page
-# that changed between the two snapshots is read again rather than failed — a deploy must not go red
+# unconditional request reads the validator beside the four other headers it describes, and one
+# conditional request repeats them. The page's release version arrives on its own schedule, so a page
+# that changed between the two requests is read again rather than failed — a deploy must not go red
 # because the site did the right thing.
 expect_confirmation() { # <label> [curl args...]
-  local label=$1 reason i before after before_fields after_fields
-  local headers=(etag vary cache-control content-language content-encoding)
+  local label=$1 reason suffix before after
+  local format='%{http_code} %{size_download}|%header{etag}|%header{vary}'
+  format+='|%header{cache-control}|%header{content-language}|%header{content-encoding}|end'
   shift
   for _ in 1 2 3 4; do
-    before=$(snapshot "$@") || fail "$label did not answer"
-    IFS='|' read -r -a before_fields <<<"$before"
-    [ "${#before_fields[@]}" = 7 ] || fail "$label sent an incomplete response"
-    case ${before_fields[0]} in
-      200\ [1-9]*) ;;
-      *) fail "$label answered '${before_fields[0]}', not 200 with a body" ;;
-    esac
-    for i in 0 1 2 3 4; do
-      [ -n "${before_fields[$((i + 1))]}" ] || fail "$label sent no ${headers[$i]}"
-    done
-    after=$(snapshot "$@" -H "If-None-Match: ${before_fields[1]}") || fail "$label did not answer"
-    IFS='|' read -r -a after_fields <<<"$after"
-    if [ "${after_fields[0]}" != "304 0" ]; then
-      reason="answered '${after_fields[0]}' to its own validator, not 304 with no body"
+    before=$(request --fail -o /dev/null -w "$format" "$@") || fail "$label did not answer"
+    [[ $before =~ ^200\ [1-9][0-9]*\|([^|]+\|){5}end$ ]] ||
+      fail "$label answered '$before', not '200 <size>|etag|vary|cache-control|content-language|content-encoding|end'"
+    suffix=${before#*|}
+    after=$(request --fail -o /dev/null -w "$format" "$@" -H "If-None-Match: ${suffix%%|*}") ||
+      fail "$label did not answer"
+    if [ "${after%%|*}" != "304 0" ]; then
+      reason="answered '${after%%|*}' to its own validator, not 304 with no body"
       continue
     fi
-    reason=""
-    for i in 0 1 2 3 4; do
-      if [ "${after_fields[$((i + 1))]}" != "${before_fields[$((i + 1))]}" ]; then
-        reason="changed ${headers[$i]} from '${before_fields[$((i + 1))]}' to '${after_fields[$((i + 1))]}' on the 304"
-        break
-      fi
-    done
-    if [ -z "$reason" ]; then return 0; fi
+    [ "${after#*|}" = "$suffix" ] && return 0
+    reason="answered with different describing headers on the 304: '$suffix' became '${after#*|}'"
   done
   fail "$label $reason"
 }
