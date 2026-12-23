@@ -170,7 +170,7 @@ const ARROW = `<svg class="card-arrow" viewBox="0 0 16 16" aria-hidden="true"><p
  * whole card, so a click anywhere on it — the title, the text, the space around them — opens the page.
  * Its name adds the capability, because the visible invitation is the same on all four cards.
  */
-const linkedCard = (lang: Lang, c: Copy, page: Page) => {
+const linkedCard = (c: Copy, lang: Lang, page: Page) => {
   const { heading } = c.pages[page];
   return `<article class="card card-linked"><h3>${heading}</h3><p>${c.does[page]}</p><a class="card-invite" href="/${lang}/${page}/" aria-label="${c.cardLink}: ${heading.toLowerCase()}">${c.cardLink}${ARROW}</a></article>`;
 };
@@ -224,7 +224,7 @@ export function renderPage(lang: Lang, install: Install, release: Release | null
   const c = content[lang];
 
   const unix = { label: c.unixLabel, line: UNIX_INSTALL };
-  const windows = { label: c.winLabel, line: WINDOWS_INSTALL };
+  const windows = { label: c.windowsLabel, line: WINDOWS_INSTALL };
   const shown = install === "both" ? [unix, windows] : [install === "windows" ? windows : unix];
   // The first command is the primary one, so a lone command never takes the secondary style.
   const commands = shown
@@ -242,7 +242,7 @@ export function renderPage(lang: Lang, install: Install, release: Release | null
   <section class="section" id="does">
     <h2>${c.doesTitle}</h2>
     <div class="cards">
-      ${PAGES.map((page) => linkedCard(lang, c, page)).join("\n      ")}
+      ${PAGES.map((page) => linkedCard(c, lang, page)).join("\n      ")}
     </div>
   </section>
   <section class="section" id="get">

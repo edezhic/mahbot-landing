@@ -1,4 +1,4 @@
-import { REPOSITORY_SLUG } from "./content";
+import { REPOSITORY, REPOSITORY_SLUG } from "./content";
 import { interval, poll } from "./poll";
 
 /** The newest published release, as the page shows it: the tag itself, and its page on GitHub. */
@@ -24,7 +24,7 @@ async function latest(): Promise<Release> {
   if (typeof version !== "string" || !version || version.length > 24) {
     throw new Error(`the release's tag is unusable: ${version}`);
   }
-  const releases = `https://github.com/${REPOSITORY_SLUG}/releases/`;
+  const releases = `${REPOSITORY}/releases/`;
   if (typeof url !== "string" || !url.startsWith(releases)) {
     throw new Error(`the release names no page on GitHub: ${url}`);
   }

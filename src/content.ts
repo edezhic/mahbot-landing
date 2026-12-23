@@ -14,8 +14,8 @@ export const REPOSITORY = `https://github.com/${REPOSITORY_SLUG}`;
 export const PAGES = ["automations", "software", "documents", "media"] as const;
 export type Page = (typeof PAGES)[number];
 
-/** A titled text block on a capability page: a worked example or a hard case. */
-type Example = { title: string; text: string };
+/** A titled text block on a capability page: a worked example, a hard case or the integrations block. */
+type Block = { title: string; text: string };
 
 /** One exchange: what the visitor typed, what came back, and a line on how it was done. */
 export type Exchange = { request: string; answer: string; how: string };
@@ -27,10 +27,10 @@ type PageCopy = {
   intro: string;
   /** The request → result exchanges, between the introduction and the worked examples. */
   exchanges: Exchange[];
-  examples: Example[];
-  integrations?: { title: string; text: string };
+  examples: Block[];
+  integrations?: Block;
   /** The longer scenarios under the simple examples. */
-  hardCases: Example[];
+  hardCases: Block[];
 };
 
 export type Copy = {
@@ -68,7 +68,7 @@ export type Copy = {
   howTitle: string;
   how: [string, string];
   unixLabel: string;
-  winLabel: string;
+  windowsLabel: string;
   /** The copy control's words, never shown: its accessible name's prefix and what it announces. */
   copyLabel: string;
   copyDone: string;
@@ -366,7 +366,7 @@ export const content: Record<Lang, Copy> = {
       "Other people can be brought in. Each gets their own agent, with the capabilities you give them.",
     ],
     unixLabel: "macOS and Linux",
-    winLabel: "Windows (PowerShell)",
+    windowsLabel: "Windows (PowerShell)",
     copyLabel: "Copy the command:",
     copyDone: "Copied",
     copyError: "Could not copy. Select the command and copy it by hand.",
@@ -659,7 +659,7 @@ export const content: Record<Lang, Copy> = {
       "Других людей можно подключить. У каждого будет свой агент — с теми возможностями, которые вы ему дадите.",
     ],
     unixLabel: "macOS и Linux",
-    winLabel: "Windows (PowerShell)",
+    windowsLabel: "Windows (PowerShell)",
     copyLabel: "Скопировать команду:",
     copyDone: "Скопировано",
     copyError: "Не удалось скопировать. Выделите команду и скопируйте вручную.",
@@ -952,7 +952,7 @@ export const content: Record<Lang, Copy> = {
       "Puedes sumar a otras personas. Cada una recibe su propio agente, con las capacidades que le des.",
     ],
     unixLabel: "macOS y Linux",
-    winLabel: "Windows (PowerShell)",
+    windowsLabel: "Windows (PowerShell)",
     copyLabel: "Copiar el comando:",
     copyDone: "Copiado",
     copyError: "No se pudo copiar. Selecciona el comando y cópialo a mano.",

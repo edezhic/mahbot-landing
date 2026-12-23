@@ -345,8 +345,8 @@ a {
   padding-top: 1rem;
 }
 
-/* The examples on a capability page are headings one level below the page's own: the same weight as a
-   card's title, and none of the small caps a section label wears. */
+/* The cards on a capability page and the landing page's linked cards: headings one level below the page's
+   own, the same weight as a card's title and none of the small caps a section label wears. */
 .card h2,
 .card h3 {
   margin: 0 0 0.5rem;
@@ -496,7 +496,7 @@ a {
    vanish on this near-black page, so the two fills stand in, the request the lighter of the two. */
 .exchanges {
   display: grid;
-  /* Far wider than the 8px inside an exchange, so three examples never read as one thread. */
+  /* Far wider than the 8px inside an exchange, so three exchanges never read as one thread. */
   gap: 2.5rem;
 }
 
