@@ -123,8 +123,8 @@ http://$domain, http://www.$domain {
 
 https://$domain, https://www.$domain {
 	@www host www.$domain
-	# Six months, no includeSubDomains, no preload. The proxy owns it because it answers requests the
-	# site never sees: the www redirect below and the plain-HTTP redirect above.
+	# Six months, no includeSubDomains, no preload. The proxy owns it because it answers the www
+	# redirect below, which never reaches the site.
 	header Strict-Transport-Security "max-age=15552000"
 	redir @www https://$domain{uri} permanent
 	reverse_proxy 127.0.0.1:$port {
@@ -156,11 +156,10 @@ apply_caddy() { # <domain> <port>
 # Call it before the switch, when current and live are that same release; pruning after the switch
 # would delete the release that is serving.
 prune() { # <live release, or none>
-  local live=$1 keep="" dir
-  if [ -e "$RELEASES/$live" ]; then keep=$(readlink -f "$RELEASES/$live"); fi
+  local dir
   for dir in "$RELEASES"/*; do
     [ -d "$dir" ] || continue
-    [ "$(readlink -f "$dir")" = "$keep" ] || rm -rf "$dir"
+    [ "${dir##*/}" = "$1" ] || rm -rf "$dir"
   done
 }
 
@@ -254,10 +253,11 @@ install_site() {
 
   cleanup() {
     local status=$?
-    rm -f "${artifact:-}" "${staging:-}" "${unit:-}" "${caddy_tmp:-}" 2>/dev/null || true
-    if [ "$status" -ne 0 ] && [ "$switched" -eq 1 ]; then
-      log "install failed after the switch; restoring what was serving"
+    rm -f "${artifact:-}" "${staging:-}" "${unit:-}" "${caddy_tmp:-}" "$APP_DIR/current.tmp" 2>/dev/null || true
+    if [ "$switched" -eq 1 ]; then
+      log "install did not complete; restoring what was serving"
       rollback_site || true
+      [ "$status" -ne 0 ] || status=1
     fi
     exit "$status"
   }
@@ -312,14 +312,15 @@ install_site() {
   # has answered.
   if [ "$live" = "$release" ] && [ -f "$target/mahbot-landing" ]; then
     mv -f "$target/mahbot-landing" "$target/.mahbot-landing.old"
+    switched=1
   fi
   mv -f "$staging" "$target/mahbot-landing"
   staging=""
-  switched=1
 
   ln -sfn "$target" "$APP_DIR/current.tmp"
   # The site is about to be switched: say so, in case the connection dies before the rollback does.
   emit SWITCHED 1
+  switched=1
   mv -T "$APP_DIR/current.tmp" "$APP_DIR/current"
 
   unit=$(mktemp "/etc/systemd/system/.$SERVICE.XXXXXX")
