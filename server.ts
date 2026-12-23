@@ -294,21 +294,18 @@ const server = Bun.serve({
     if (segments[segments.length - 1] === "") segments.pop();
     const lang = isLang(segments[0]) ? segments[0] : null;
     const page = segments.length === 2 && isPage(segments[1]) ? segments[1] : null;
-    const found = !lang
-      ? undefined
-      : page
+    if (lang && (page || segments.length === 1)) {
+      const variant = page
         ? site.capabilities.get(`${lang}/${page}`)
-        : segments.length === 1
-          ? site.pages.get(lang)![installFor(request.headers.get("user-agent"))]
-          : undefined;
-
-    // A pick in the switcher is the only thing that writes the cookie: its link is the page's own
-    // address marked with the language it names. A marker naming another language moves nobody.
-    if (request.method === "GET" && lang && found && url.searchParams.get("lang") === lang) {
-      return pick(lang, page);
-    }
-    if (lang && found) {
-      return send(found, lang, PAGE_CACHE, page ? CAPABILITY_VARY : PAGE_VARY, request);
+        : site.pages.get(lang)?.[installFor(request.headers.get("user-agent"))];
+      if (variant) {
+        // A pick in the switcher is the only thing that writes the cookie: its link is the page's own
+        // address marked with the language it names. A marker naming another language moves nobody.
+        if (request.method === "GET" && url.searchParams.get("lang") === lang) {
+          return pick(lang, page);
+        }
+        return send(variant, lang, PAGE_CACHE, page ? CAPABILITY_VARY : PAGE_VARY, request);
+      }
     }
 
     // The MCP OAuth client document: the product's own file, passed on exactly as the repository
