@@ -376,9 +376,9 @@ for broken in '{}' '[]' 'null' 'not json' '{"fingerprint":"3f1c"}' '{"address":1
 done
 # Bytes that are not UTF-8 are not a document either: the decoder refuses them rather than guessing.
 printf '{"address":"\xff","fingerprint":"3f1c"}' | publish_beacon
-missing=$(request -o /dev/null -w '%{http_code}' "$base/beacon.json") ||
+missing=$(request -o /dev/null -w '%{http_code} %header{cache-control}' "$base/beacon.json") ||
   fail "/beacon.json did not answer for invalid bytes"
-[ "$missing" = "404" ] || fail "/beacon.json answered $missing for invalid bytes"
+[ "$missing" = "404 no-store" ] || fail "/beacon.json answered '$missing' for invalid bytes"
 
 # The file's return is seen at once, without a restart, and the bytes are again the file's.
 publish_beacon <<'JSON'
@@ -467,9 +467,9 @@ done
 posted=$(request -o /dev/null -w '%{http_code} %header{allow}' -X POST "$base/") ||
   fail "a POST did not answer"
 [ "$posted" = "405 GET, HEAD" ] || fail "a POST answered '$posted', not 405 with Allow: GET, HEAD"
-posted=$(request -o /dev/null -w '%{http_code}' -X POST -H 'If-None-Match: *' "$base/") ||
+posted=$(request -o /dev/null -w '%{http_code} %header{allow}' -X POST -H 'If-None-Match: *' "$base/") ||
   fail "a conditional POST did not answer"
-[ "$posted" != "304" ] || fail "a conditional POST was answered 304"
+[ "$posted" = "405 GET, HEAD" ] || fail "a conditional POST answered '$posted', not 405 with Allow: GET, HEAD"
 
 # A site whose release check has never succeeded still serves, and leaves the failure in the log.
 kill "$pid" 2>/dev/null || true
