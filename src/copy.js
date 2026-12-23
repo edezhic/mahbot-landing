@@ -49,16 +49,15 @@
     button.className = "copy";
     button.setAttribute("aria-label", `${copyLabel} ${label.textContent.trim()}`);
     button.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true">${ICONS.idle}</svg>`;
-    button.addEventListener("click", (event) => {
-      if (event.detail < 2) copy(panel, button);
-    });
     label.after(button);
 
     panel.addEventListener("click", (event) => {
-      if (event.target.closest(".copy") || event.detail > 1) return;
-      const selection = document.getSelection();
-      if (selection && !selection.isCollapsed &&
-          (panel.contains(selection.anchorNode) || panel.contains(selection.focusNode))) return;
+      if (event.detail > 1) return;
+      if (!event.target.closest(".copy")) {
+        const selection = document.getSelection();
+        if (selection && !selection.isCollapsed &&
+            (panel.contains(selection.anchorNode) || panel.contains(selection.focusNode))) return;
+      }
       copy(panel, button);
     });
   }
