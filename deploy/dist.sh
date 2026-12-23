@@ -61,9 +61,7 @@ paths=(/ /en/ /ru/ /es/ /favicon.ico /favicon-32.png /apple-touch-icon.png)
 for address in "${pages[@]}"; do paths+=("/$address/"); done
 
 for path in "${paths[@]}"; do
-  code=$(curl --silent --show-error --max-time 10 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port$path") ||
-    fail "$path did not answer from plain files"
-  [ "$code" = 200 ] || fail "$path answered $code from plain files, not 200"
+  expect_reply "$path from plain files" 200 '%{http_code}' "http://127.0.0.1:$port$path"
 done
 
 echo "dist/: the entry, /en/, /ru/, /es/ and the twelve capability pages carry their styles inside them, the landing pages their one script, and every page declares both icons; every page and icon answers from plain files, and neither the MCP client document nor the beacon's document is part of the build"
