@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Decides whether this run deploys, skips, or fails on an incomplete configuration.
+# Decides whether this run deploys, skips, or fails on an incomplete or invalid configuration.
 set -euo pipefail
 
 missing=()

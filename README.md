@@ -35,7 +35,7 @@ at runtime.
 | --- | --- |
 | `/` | The entry: the complete page in the visitor's language — the pick made in the switcher, then `Accept-Language`, then English. Served, never redirected. |
 | `/en/`, `/ru/`, `/es/` | The same page at its own address. These are canonical, and the page names its language address in `<link rel="canonical">`. |
-| `/en/automations/` … `/es/media/` | Twelve capability pages, at the same Latin slug in all three languages: `automations`, `software`, `documents`, `media`. Each carries the capability's name, an introduction, three request → result exchanges, five worked examples, an integrations block on automations alone, three hard cases, the landing page's closing call to action and a link back. Both the slashed and the unslashed form answer with the page and no redirect. |
+| `/en/automations/` … `/es/media/` | Twelve capability pages, at the same Latin slug in all three languages: `automations`, `software`, `documents`, `media`. Each carries the capability's name, an introduction, three request → result exchanges, five worked examples, an integrations block on automations alone, three hard cases, the landing page's closing call to action and a link back. Both the slashed and the unslashed form answer with the page and no redirect, except that a `?lang=` pick on either form redirects to the slashed address. |
 
 The switcher is the browser's own disclosure at the top-right of the hero; its mirror in the top-left
 holds the repository's mark and, beside it, the newest release. A pick is an ordinary link to
@@ -106,7 +106,8 @@ request without a restart.
 A file that is missing, unreadable or not a JSON object with string `address` and `fingerprint` fields
 — including bytes that are not UTF-8 — is no document: the address answers `404` with
 `Cache-Control: no-store`. There is no last-known-good copy, because a stale fingerprint is worse than
-none. The service log gains one line when the state changes, not one per request.
+none. The service log gains one line when the fingerprint changes or the document goes absent,
+not one per request.
 
 Neither document is part of `dist/`, so the static build answers `404` for both.
 

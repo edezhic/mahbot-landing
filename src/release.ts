@@ -22,7 +22,7 @@ async function latest(): Promise<Release> {
 
   // A tag is a short token: a title used as one would put a sentence on every page.
   if (typeof version !== "string" || !version || version.length > 24) {
-    throw new Error(`the release carries no tag: ${version}`);
+    throw new Error(`the release's tag is unusable: ${version}`);
   }
   const releases = `https://github.com/${REPOSITORY_SLUG}/releases/`;
   if (typeof url !== "string" || !url.startsWith(releases)) {

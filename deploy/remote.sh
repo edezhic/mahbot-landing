@@ -36,8 +36,8 @@ effective_port() {
 
 # The app answers only on loopback: the pre-flight check reads the status code alone.
 app_answers() {
-  local port=$1 attempt body
-  for attempt in $(seq 1 30); do
+  local port=$1 body
+  for _ in $(seq 1 30); do
     body=$(timeout 5 bash -c "
       exec 3<>/dev/tcp/127.0.0.1/$port || exit 1
       printf 'GET /en/ HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n' >&3
@@ -108,8 +108,8 @@ UNIT
 }
 
 # Every HTTP request is answered with a permanent redirect to the same path and query on the encrypted
-# apex, and www lands there too. HSTS is never sent on a plain answer: it would pin a name that never
-# proved it can serve TLS. The proxy adds no encoding, because the site validates its own.
+# apex, and www lands there too. HSTS is sent only on encrypted answers; browsers ignore it over plain
+# HTTP. The proxy adds no encoding, because the site validates its own.
 write_caddyfile() { # <domain> <port>
   local domain=${1:?write_caddyfile needs the apex name} port=${2:?write_caddyfile needs the port}
   cat <<CADDY

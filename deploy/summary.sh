@@ -15,7 +15,7 @@ build_summary() {
     *) echo "- Static site: not checked." ;;
   esac
   case ${COMPILE:-} in
-    success) echo "- Compiled \`server.ts\` into a Linux x86-64 baseline binary${BYTES:+ ($BYTES bytes)}." ;;
+    success) echo "- Compiled \`server.ts\` into a Linux x86-64 binary${BYTES:+ ($BYTES bytes)}." ;;
     failure) echo "- **Compilation failed.** See the step log." ;;
     *) echo "- Compilation: not run." ;;
   esac
