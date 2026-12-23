@@ -204,13 +204,11 @@ reason.
 
 ## Content
 
-Claims follow the product README at <https://github.com/edezhic/mahbot> but not its wording where it
-overstates a fresh install: voice, spoken replies and local transcription are off by default. The media
-card states what the work produces, not what it needs. Where a case needs something the product has no
-built-in tool for, the agent builds the missing piece itself, so no copy hedges about what the product
-supposedly cannot do. A capability the product genuinely lacks stays off the page and is raised with
-the owner for a decision. The install commands are repeated verbatim, and the three languages must say
-the same thing.
+Claims follow the product README at <https://github.com/edezhic/mahbot>. The media card states what the
+work produces, not what it needs. Where a case needs something the product has no built-in tool for,
+the agent builds the missing piece itself, so no copy hedges about what the product supposedly cannot
+do. A capability the product genuinely lacks stays off the page and is raised with the owner for a
+decision. The install commands are repeated verbatim, and the three languages must say the same thing.
 
 The owner's wording, supplied in each language, is used verbatim and never translated, reworded or
 extended. The capability cards' invitation is the owner's wording too, and is the same on all four, so
