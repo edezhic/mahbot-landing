@@ -70,7 +70,8 @@ export function readBeacon(): Uint8Array | null {
   if (fingerprint === null) return absent("not a JSON object with an address and a fingerprint");
   cached = { modified: stats.mtimeMs, size: stats.size, body };
   if (fingerprint !== state) {
-    console.log(`beacon.json ${state ? "fingerprint changed" : "published"}: ${printable(fingerprint)}`);
+    const label = state === null || state === undefined ? "published" : "fingerprint changed";
+    console.log(`beacon.json ${label}: ${printable(fingerprint)}`);
     state = fingerprint;
   }
   return body;

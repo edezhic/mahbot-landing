@@ -68,7 +68,7 @@ function weighted(header: string | null): { name: string; q: number }[] {
     .sort((a, b) => b.q - a.q);
 }
 
-/** RFC 4647 lookup over the browser's preferences: exact tag first, then the primary subtag. */
+/** The browser's first supported primary subtag in its preference order, skipping q<=0 and `*`. */
 function preferredLang(header: string | null): Lang | null {
   for (const { name, q } of weighted(header)) {
     if (q <= 0 || name === "*") continue;
