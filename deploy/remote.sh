@@ -30,16 +30,16 @@ effective_port() {
   printf '%s\n' "${port:-$DEFAULT_PORT}"
 }
 
-# The app answers only on loopback: the pre-flight check reads the status code alone.
+# The app answers only on loopback: the pre-flight check reads the status line alone.
 app_answers() {
-  local port=$1 body
+  local port=$1 status
   for _ in $(seq 1 30); do
-    body=$(timeout 5 bash -c "
+    status=$(timeout 5 bash -c "
       exec 3<>/dev/tcp/127.0.0.1/$port || exit 1
       printf 'GET /en/ HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n' >&3
-      cat <&3
-    " 2>/dev/null) || body=""
-    case ${body%%$'\r\n'*} in *" 200 "*) return 0 ;; esac
+      head -n 1 <&3
+    " 2>/dev/null) || status=""
+    case $status in *" 200 "*) return 0 ;; esac
     sleep 1
   done
   return 1
@@ -169,7 +169,7 @@ rollback_failed() { # <message> <current>
 # Puts back the release that was serving before the run, never an older one, and undoes a first
 # install. `live` comes from the run that is asking, so no state file is read back.
 rollback_site() {
-  local target port current mode failure
+  local target port current mode
   target=$RELEASES/$release
   port=$(effective_port)
 
@@ -195,7 +195,6 @@ rollback_site() {
         log "could not put back the binary that was serving before the run"
     fi
     mode=kept
-    failure="$live, the release that was serving before the run, did not answer on 127.0.0.1:$port"
   else
     current=$(current_release 2>/dev/null || true)
     if [ ! -d "$RELEASES/$live" ]; then
@@ -217,17 +216,16 @@ rollback_site() {
       return 1
     fi
     rm -rf "$target"
-    failure="$live is current but does not answer on 127.0.0.1:$port"
   fi
 
-  # Both paths above set mode and failure before reaching the restart; keep it that way.
   if systemctl restart "$SERVICE" && app_answers "$port"; then
     log "$live answers on 127.0.0.1:$port; the rollback is $mode"
     emit ROLLBACK "$mode"
     emit CURRENT "$live"
     return 0
   fi
-  rollback_failed "$failure" "$live"
+  rollback_failed \
+    "$live, the release that was serving before the run, did not answer on 127.0.0.1:$port" "$live"
   return 1
 }
 
@@ -246,7 +244,7 @@ sweep() { # <artifact>
 }
 
 install_site() {
-  local port target tls deadline
+  local port target tls deadline reason
 
   cleanup() {
     local status=$?
@@ -258,17 +256,17 @@ install_site() {
     fi
     exit "$status"
   }
-  trap cleanup EXIT
-  trap 'exit 143' TERM
-  trap 'exit 130' INT
-  trap 'exit 129' HUP
-
   [[ "$release" =~ ^[0-9a-f]{40}$ ]] || { log "release is not a full commit hash"; exit 2; }
   # Keep in step with the SITE_DOMAIN check in deploy/config.sh.
   [[ "$domain" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] ||
     { log "domain is not a DNS name"; exit 2; }
   [[ "$domain" != www.* ]] || { log "domain must be the apex name, without www"; exit 2; }
   [ -n "$artifact" ] && [ -n "$checksum" ] || { log "artifact and checksum are required"; exit 2; }
+
+  trap cleanup EXIT
+  trap 'exit 143' TERM
+  trap 'exit 130' INT
+  trap 'exit 129' HUP
 
   # What is serving now travels with the run: the rollback step is told what to put back instead of
   # reading it back from the machine. An unreadable state must never pass for a first install.

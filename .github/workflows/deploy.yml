@@ -138,7 +138,6 @@ jobs:
         if: steps.order.outputs.proceed == 'true'
         run: |
           set -euo pipefail
-          chmod +x "$RUNNER_TEMP/artifact/mahbot-landing"
           bash deploy/ssh.sh "cat > '/root/mahbot-landing-$GITHUB_SHA'" < "$RUNNER_TEMP/artifact/mahbot-landing"
 
       - name: Install on the server
