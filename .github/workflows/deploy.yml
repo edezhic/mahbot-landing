@@ -99,12 +99,8 @@ jobs:
         if: steps.config.outputs.mode == 'deploy'
         run: |
           set -euo pipefail
-          if ! head=$(git ls-remote "https://github.com/${GITHUB_REPOSITORY}" refs/heads/main | cut -f1); then
+          if ! head=$(git ls-remote "https://github.com/${GITHUB_REPOSITORY}" refs/heads/main | cut -f1) || [ -z "$head" ]; then
             echo "::error::Could not read the head of main from GitHub; refusing to deploy out of order."
-            exit 1
-          fi
-          if [ -z "$head" ]; then
-            echo "::error::GitHub returned no head for main; refusing to deploy out of order."
             exit 1
           fi
           if [ "$head" = "$GITHUB_SHA" ]; then
@@ -157,11 +153,10 @@ jobs:
             < deploy/remote.sh | tee "$RUNNER_TEMP/install.out" || status=$?
           # Read even from a failed install: the summary and the rollback need what it reported.
           {
-            echo "live=$(sed -n 's/^LIVE=//p' "$RUNNER_TEMP/install.out" | tail -n 1)"
-            echo "switched=$(sed -n 's/^SWITCHED=//p' "$RUNNER_TEMP/install.out" | tail -n 1)"
-            echo "tls=$(sed -n 's/^TLS=//p' "$RUNNER_TEMP/install.out" | tail -n 1)"
-            echo "rollback=$(sed -n 's/^ROLLBACK=//p' "$RUNNER_TEMP/install.out" | tail -n 1)"
-            echo "current=$(sed -n 's/^CURRENT=//p' "$RUNNER_TEMP/install.out" | tail -n 1)"
+            for pair in LIVE:live SWITCHED:switched TLS:tls ACME_REASON:acme_reason ROLLBACK:rollback CURRENT:current; do
+              key=${pair%%:*}
+              printf '%s=%s\n' "${pair#*:}" "$(sed -n "s/^$key=//p" "$RUNNER_TEMP/install.out" | tail -n 1)"
+            done
           } >> "$GITHUB_OUTPUT"
           exit "$status"
 
@@ -169,14 +164,6 @@ jobs:
         id: verify
         if: steps.order.outputs.proceed == 'true'
         run: bash deploy/verify.sh
-
-      - name: Collect the certificate reason
-        id: acme
-        if: failure() && steps.install.outputs.tls == 'missing'
-        run: |
-          set -euo pipefail
-          reason=$(bash deploy/ssh.sh "bash -s -- acme-log" < deploy/remote.sh || true)
-          echo "reason=${reason//$'\n'/ }" >> "$GITHUB_OUTPUT"
 
       - name: Roll back
         id: rollback
@@ -188,8 +175,10 @@ jobs:
             < deploy/remote.sh) || status=$?
           printf '%s\n' "$out"
           {
-            echo "mode=$(printf '%s\n' "$out" | sed -n 's/^ROLLBACK=//p' | tail -n 1)"
-            echo "current=$(printf '%s\n' "$out" | sed -n 's/^CURRENT=//p' | tail -n 1)"
+            for pair in ROLLBACK:mode CURRENT:current; do
+              key=${pair%%:*}
+              printf '%s=%s\n' "${pair#*:}" "$(printf '%s\n' "$out" | sed -n "s/^$key=//p" | tail -n 1)"
+            done
           } >> "$GITHUB_OUTPUT"
           exit "$status"
 
@@ -210,6 +199,6 @@ jobs:
           ROLLBACK: ${{ steps.rollback.outcome }}
           ROLLBACK_MODE: ${{ steps.rollback.outputs.mode }}
           ROLLBACK_CURRENT: ${{ steps.rollback.outputs.current }}
-          ACME_REASON: ${{ steps.acme.outputs.reason }}
+          ACME_REASON: ${{ steps.install.outputs.acme_reason }}
           COMMIT: ${{ github.sha }}
         run: bash deploy/summary.sh deploy

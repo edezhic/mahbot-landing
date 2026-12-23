@@ -2,7 +2,6 @@
 # Runs on the deploy host.
 #   install <release> <domain> <artifact> <checksum>
 #   rollback <release> <live>
-#   acme-log
 # Progress goes to stderr; the KEY=VALUE lines on stdout are read by the workflow.
 set -euo pipefail
 
@@ -16,7 +15,7 @@ DEFAULT_PORT=8794
 MEMORY_MAX=256M
 CERT_WAIT=90
 
-action=${1:?usage: remote.sh install|rollback|acme-log}
+action=${1:?usage: remote.sh install|rollback}
 release=${2:-}
 live=""
 switched=0
@@ -274,7 +273,9 @@ install_site() {
   trap 'exit 129' HUP
 
   [[ "$release" =~ ^[0-9a-f]{40}$ ]] || { log "release is not a full commit hash"; exit 2; }
-  [[ "$domain" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || { log "domain is not a DNS name"; exit 2; }
+  # Keep in step with the SITE_DOMAIN check in deploy/config.sh.
+  [[ "$domain" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] ||
+    { log "domain is not a DNS name"; exit 2; }
   [[ "$domain" != www.* ]] || { log "domain must be the apex name, without www"; exit 2; }
   [ -n "$artifact" ] && [ -n "$checksum" ] || { log "artifact and checksum are required"; exit 2; }
 
@@ -355,7 +356,9 @@ install_site() {
   emit TLS "$tls"
   if [ "$tls" != ready ]; then
     log "no valid certificate for $domain or www.$domain; the site is not live over HTTPS"
-    acme_log >&2
+    reason=$(acme_log)
+    emit ACME_REASON "${reason//$'\n'/ }"
+    if [ -n "$reason" ]; then log "$reason"; fi
     exit 1
   fi
 
@@ -385,7 +388,6 @@ case $action in
     fi
     rollback_site
     ;;
-  acme-log) acme_log ;;
   *)
     log "unknown action: $action"
     exit 2
