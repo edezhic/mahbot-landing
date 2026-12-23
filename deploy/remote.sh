@@ -153,22 +153,23 @@ apply_caddy() { # <domain> <port>
   systemctl reload-or-restart caddy
 }
 
-# Keeps the release that is current and the one that was serving before this run: enough to roll
-# back, nothing to accumulate.
-prune() {
-  local live=$1 keep=() link dir kept
-  for link in "$APP_DIR/current" "$RELEASES/$live"; do
-    if [ -e "$link" ]; then keep+=("$(readlink -f "$link")"); fi
-  done
+# Keeps only the release that is serving now: the one a failed run rolls back to, nothing else.
+# Call it before the switch, when current and live are that same release; pruning after the switch
+# would delete the release that is serving.
+prune() { # <live release, or none>
+  local live=$1 keep="" dir
+  if [ -e "$RELEASES/$live" ]; then keep=$(readlink -f "$RELEASES/$live"); fi
   for dir in "$RELEASES"/*; do
     [ -d "$dir" ] || continue
-    dir=$(readlink -f "$dir")
-    kept=0
-    for link in "${keep[@]}"; do
-      if [ "$dir" = "$link" ]; then kept=1; fi
-    done
-    if [ "$kept" -eq 0 ]; then rm -rf "$dir"; fi
+    [ "$(readlink -f "$dir")" = "$keep" ] || rm -rf "$dir"
   done
+}
+
+# Reports a rollback that left no working release.
+rollback_failed() { # <message> <current>
+  log "$1"
+  emit ROLLBACK failed
+  emit CURRENT "$2"
 }
 
 # Puts back the release that was serving before the run, never an older one, and undoes a first
@@ -204,16 +205,15 @@ rollback_site() {
       emit CURRENT "$live"
       return 0
     fi
-    log "$live, the release that was serving before the run, did not answer on 127.0.0.1:$port"
-    emit ROLLBACK failed
-    emit CURRENT "$live"
+    rollback_failed \
+      "$live, the release that was serving before the run, did not answer on 127.0.0.1:$port" "$live"
     return 1
   fi
 
   if [ ! -d "$RELEASES/$live" ]; then
-    log "the release that was serving before the run ($live) is gone; the site may be down"
-    emit ROLLBACK failed
-    emit CURRENT "$(live_release 2>/dev/null || printf 'unknown')"
+    rollback_failed \
+      "the release that was serving before the run ($live) is gone; the site may be down" \
+      "$(live_release 2>/dev/null || printf 'unknown')"
     return 1
   fi
 
@@ -226,9 +226,8 @@ rollback_site() {
     mode=restored
   else
     rm -f "$APP_DIR/current.tmp"
-    log "could not switch the current release back to $live"
-    emit ROLLBACK failed
-    emit CURRENT "$(live_release 2>/dev/null || printf 'unknown')"
+    rollback_failed "could not switch the current release back to $live" \
+      "$(live_release 2>/dev/null || printf 'unknown')"
     return 1
   fi
   rm -rf "$target"
@@ -238,9 +237,7 @@ rollback_site() {
     emit CURRENT "$live"
     return 0
   fi
-  log "$live is current but does not answer on 127.0.0.1:$port"
-  emit ROLLBACK failed
-  emit CURRENT "$live"
+  rollback_failed "$live is current but does not answer on 127.0.0.1:$port" "$live"
   return 1
 }
 
