@@ -222,8 +222,10 @@ expect_self_contained() { # <label> <body> [<canonical path>, default /en/] [<sc
   expect_copy_script "$label" "$body" "$scripts"
 }
 
-# The site's one script, byte for byte: src/copy.js is its only source, and src/site.ts inlines it
-# into the landing pages. A second script, a script carrying a source or any other script fails here.
+# The site's one script: src/copy.js is its only source, and src/site.ts inlines it into the landing
+# pages. Both sides go through command substitution, which strips trailing newlines, so a match is
+# equality apart from any number of trailing newlines. A second script, a script carrying a source or
+# any other script fails here.
 expect_copy_script() { # <label> <body> <expected count>
   local label=$1 body=$2 expected=$3 count got want attribute
   count=$(grep -oi '<script' <<<"$body" | wc -l | tr -d ' ' || true)

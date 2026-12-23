@@ -19,7 +19,7 @@ for (const lang of LANGS) {
 }
 
 // A plain static server shows the English page at the entry address.
-await writeFile(join(DIST, "index.html"), renderPage("en", "both", null));
+await copyFile(join(DIST, "en", "index.html"), join(DIST, "index.html"));
 
 // The icons are root-absolute files, so the static copy needs its own.
 for (const { path, source } of ICONS) await copyFile(source, join(DIST, path.slice(1)));
