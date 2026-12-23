@@ -59,7 +59,6 @@ export function readBeacon(): Uint8Array | null {
     return absent(reason(error));
   }
   if (cached && cached.modified === stats.mtimeMs && cached.size === stats.size) return cached.body;
-  cached = null;
   let body: Uint8Array;
   try {
     body = readFileSync(FILE);

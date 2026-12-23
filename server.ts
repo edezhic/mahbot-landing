@@ -69,8 +69,8 @@ function weighted(header: string | null): { name: string; q: number }[] {
 function preferredLang(header: string | null): Lang | null {
   for (const { name, q } of weighted(header)) {
     if (q <= 0 || name === "*") continue;
-    const match = LANGS.find((lang) => lang === name.split("-")[0]);
-    if (match) return match;
+    const primary = name.split("-")[0];
+    if (isLang(primary)) return primary;
   }
   return null;
 }

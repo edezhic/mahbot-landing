@@ -23,9 +23,6 @@ async function latest(): Promise<Uint8Array> {
   return body;
 }
 
-const same = (a: Uint8Array, b: Uint8Array) =>
-  a.length === b.length && a.every((byte, index) => byte === b[index]);
-
 /**
  * Follows the document for as long as the site runs. A failure is logged when it begins, not on
  * every attempt: a file host that is down must not fill the log.
@@ -36,7 +33,7 @@ export function watchClientDocument(onChange: (body: Uint8Array) => void): void 
   poll(async () => {
     try {
       const body = await latest();
-      const changed = served === null || !same(served, body);
+      const changed = served === null || Buffer.compare(served, body) !== 0;
       const recovered = failing;
       failing = false;
       if (!changed && !recovered) return;

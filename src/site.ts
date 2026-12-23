@@ -28,8 +28,7 @@ export const ICONS = [
 const CSS = styles.replace(/\/\*[\s\S]*?\*\//g, "");
 
 /** Which install command a page carries: the visitor's desktop system, or both when unsure. */
-const INSTALLS = ["unix", "windows", "both"] as const;
-export type Install = (typeof INSTALLS)[number];
+export type Install = "unix" | "windows" | "both";
 
 /** One install command: the panel is the click target, and the script adds the copy button to its label row. */
 const command = (label: string, line: string, primary: boolean) =>
