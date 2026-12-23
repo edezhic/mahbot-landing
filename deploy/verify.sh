@@ -50,11 +50,9 @@ for address in "${pages[@]}"; do
   expect_capability_page "$base" "$address" "${https[@]}"
 done
 
-# A pick on a capability page redirects to that page's slashed address without caching.
-capability_pick=$(request -o /dev/null -w '%{http_code} %{redirect_url} %header{cache-control}' "${https[@]}" \
-  "$base/ru/automations/?lang=ru") || fail "a pick on a capability page did not answer"
-[ "$capability_pick" = "302 $base/ru/automations/ no-store" ] ||
-  fail "a pick on a capability page answered '$capability_pick'"
+# A pick on a capability page redirects to that page's slashed address without caching and writes the
+# cookie.
+expect_pick "$base" ru/automations "${https[@]}"
 
 # The icons are separate files with their own types and a day's cache, served as the vendored bytes.
 expect_icons "$base" "$tmp" "${https[@]}"

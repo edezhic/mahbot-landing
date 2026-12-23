@@ -407,12 +407,7 @@ done
 expect_cookie_rules "$base"
 
 # An explicit address wins over a stored pick, and a marker naming another language moves nobody.
-body=$(request --fail -H 'Cookie: lang-choice=es' "$base/ru/?lang=es") ||
-  fail "/ru/ with a stored es pick did not answer"
-case $body in *'<html lang="ru"'*) ;; *) fail "a stored pick or a mismatched marker left /ru/" ;; esac
-cookies=$(set_cookie_of -H 'Cookie: lang-choice=es' "$base/ru/?lang=es") ||
-  fail "a mismatched marker did not answer"
-[ -z "$cookies" ] || fail "a mismatched marker wrote a cookie"
+expect_mismatched_marker "$base" ru es yes
 
 landed=$(request --fail --location "$base/ru/?lang=ru") || fail "a pick did not land on a page"
 case $landed in *'<html lang="ru"'*) ;; *) fail "a pick did not land on the Russian page" ;; esac
@@ -431,17 +426,9 @@ for address in "${pages[@]}"; do
 done
 
 # A pick on a capability page stays on that page.
-picked=$(request --fail -o /dev/null -w '%{http_code} %{redirect_url} %header{cache-control}' \
-  "$base/en/automations/?lang=en") || fail "a pick on a capability page did not answer"
-[ "$picked" = "302 $base/en/automations/ no-store" ] || fail "a pick on a capability page answered '$picked'"
-
-cookie=$(set_cookie_of "$base/es/media/?lang=es") || fail "a pick on a capability page did not answer"
-[ "${cookie#*: }" = "lang-choice=es; Path=/; Secure; HttpOnly; SameSite=Lax" ] ||
-  fail "a pick on a capability page wrote '$cookie', not the session cookie"
-
-landed=$(request -o /dev/null -w '%{http_code} %{redirect_url}' "$base/es/software/?lang=es") ||
-  fail "a pick on the software page did not answer"
-[ "$landed" = "302 $base/es/software/" ] || fail "a pick on the software page answered '$landed'"
+expect_pick "$base" en/automations
+expect_pick "$base" es/media
+expect_pick "$base" es/software
 landed=$(request --fail --location "$base/es/software/?lang=es") || fail "a pick did not land on a page"
 case $landed in
   *'<html lang="es"'*) ;;
@@ -449,11 +436,7 @@ case $landed in
 esac
 
 # A marker naming another language moves nobody, and a page view on a capability page sets no cookie.
-body=$(request --fail -H 'Cookie: lang-choice=es' "$base/en/media/?lang=es") ||
-  fail "/en/media/ with a mismatched marker did not answer"
-case $body in *'<html lang="en"'*) ;; *) fail "a mismatched marker left /en/media/" ;; esac
-cookies=$(set_cookie_of "$base/en/media/?lang=es") || fail "a mismatched marker did not answer"
-[ -z "$cookies" ] || fail "a mismatched marker on a capability page wrote a cookie"
+expect_mismatched_marker "$base" en/media es no
 cookies=$(set_cookie_of "$base/ru/documents/") || fail "/ru/documents/ did not answer"
 [ -z "$cookies" ] || fail "/ru/documents/ set a cookie on a plain visit"
 

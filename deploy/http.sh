@@ -57,12 +57,10 @@ set_cookie_of() { # [curl args...]; prints Set-Cookie lines, nonzero when the re
   printf '%s\n' "$headers" | tr -d '\r' | grep -i '^set-cookie:' || true
 }
 
-# The language cookie is a session preference written only by a pick: a page view must never set it, a
-# pick redirects to the language address without caching, and the whole Set-Cookie header is asserted
-# — the four attributes, no expiry, and nothing else. A request that does not answer fails the run, so
-# an absent header is never mistaken for silence.
+# The language cookie is a session preference written only by a pick: a page view must never set it.
+# A request that does not answer fails the run, so an absent header is never mistaken for silence.
 expect_cookie_rules() { # <base> [curl args...]
-  local base=$1 cookies lang picked cookie
+  local base=$1 cookies lang
   shift
   for lang in en ru es; do
     cookies=$(set_cookie_of "$@" "$base/$lang/") || fail "$base/$lang/ did not answer"
@@ -70,12 +68,47 @@ expect_cookie_rules() { # <base> [curl args...]
   done
   cookies=$(set_cookie_of "$@" "$base/") || fail "$base/ did not answer"
   [ -z "$cookies" ] || fail "$base/ set a cookie on a plain visit"
-  picked=$(request -o /dev/null -w '%{http_code} %{redirect_url} %header{cache-control}' "$@" "$base/ru/?lang=ru") ||
-    fail "a pick did not answer"
-  [ "$picked" = "302 $base/ru/ no-store" ] || fail "a pick answered '$picked'"
-  cookie=$(set_cookie_of "$@" "$base/ru/?lang=ru") || fail "a pick did not answer"
-  [ "${cookie#*: }" = "lang-choice=ru; Path=/; Secure; HttpOnly; SameSite=Lax" ] ||
-    fail "a pick wrote '$cookie', not the session cookie with Path=/, Secure, HttpOnly and SameSite=Lax"
+  expect_pick "$base" ru "$@"
+}
+
+# A pick redirects to the language address without caching and writes the whole session cookie — the
+# four attributes, no expiry, and nothing else. <address> is a language or a language/page path with no
+# leading slash; the pick's language is its first segment.
+expect_pick() { # <base> <address> [curl args...]
+  local base=$1 address=$2 lang picked cookie
+  shift 2
+  lang=${address%%/*}
+  picked=$(request -o /dev/null -w '%{http_code} %{redirect_url} %header{cache-control}' "$@" \
+    "$base/$address/?lang=$lang") || fail "a pick on /$address/ did not answer"
+  [ "$picked" = "302 $base/$address/ no-store" ] ||
+    fail "a pick on /$address/ answered '$picked', not '302 $base/$address/ no-store'"
+  cookie=$(set_cookie_of "$@" "$base/$address/?lang=$lang") || fail "a pick on /$address/ did not answer"
+  [ "${cookie#*: }" = "lang-choice=$lang; Path=/; Secure; HttpOnly; SameSite=Lax" ] ||
+    fail "a pick on /$address/ wrote '$cookie', not the session cookie with Path=/, Secure, HttpOnly and SameSite=Lax"
+}
+
+# A ?lang=<marker> naming a language other than the address's own is not a pick: the page keeps the
+# address's language and no cookie is written. <marker> is both the ?lang= value and the stored pick;
+# the page's language is the address's first segment. <stored-on-cookie-check> is 'yes' to send that
+# stored pick with the cookie check too, 'no' to leave the cookie check unaccompanied.
+expect_mismatched_marker() { # <base> <address> <marker> <stored-on-cookie-check: yes|no> [curl args...]
+  local base=$1 address=$2 marker=$3 stored_on_cookie=$4 page body cookies
+  shift 4
+  page=${address%%/*}
+  body=$(request --fail "$@" -H "Cookie: lang-choice=$marker" "$base/$address/?lang=$marker") ||
+    fail "/$address/ with a mismatched marker did not answer"
+  case $body in
+    *"<html lang=\"$page\""*) ;;
+    *) fail "a mismatched marker left /$address/" ;;
+  esac
+  if [ "$stored_on_cookie" = yes ]; then
+    cookies=$(set_cookie_of "$@" -H "Cookie: lang-choice=$marker" "$base/$address/?lang=$marker") ||
+      fail "a mismatched marker on /$address/ did not answer"
+  else
+    cookies=$(set_cookie_of "$@" "$base/$address/?lang=$marker") ||
+      fail "a mismatched marker on /$address/ did not answer"
+  fi
+  [ -z "$cookies" ] || fail "a mismatched marker on /$address/ wrote a cookie"
 }
 
 # A matching validator is confirmed with an empty 304 that repeats everything describing the body.
