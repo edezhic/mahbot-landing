@@ -22,10 +22,15 @@ switched=0
 log() { printf '%s\n' "$*" >&2; }
 emit() { printf '%s=%s\n' "$1" "$2"; }
 
+# Best-effort match of systemd's EnvironmentFile grammar; anything not a clean number falls back.
 effective_port() {
   local port=""
   if [ -f "$ENV_FILE" ]; then
-    port=$(sed -n 's/^PORT=\([0-9][0-9]*\).*/\1/p' "$ENV_FILE" | tail -n 1)
+    port=$(sed -nE \
+      -e 's/^[[:space:]]*PORT[[:space:]]*=[[:space:]]*"([0-9]+)"[[:space:]]*$/\1/p' \
+      -e "s/^[[:space:]]*PORT[[:space:]]*=[[:space:]]*'([0-9]+)'[[:space:]]*\$/\1/p" \
+      -e 's/^[[:space:]]*PORT[[:space:]]*=[[:space:]]*([0-9]+)[[:space:]]*$/\1/p' \
+      "$ENV_FILE" | tail -n 1)
   fi
   printf '%s\n' "${port:-$DEFAULT_PORT}"
 }
