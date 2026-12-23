@@ -19,22 +19,9 @@ www_http=(--resolve "www.$SITE_DOMAIN:80:$DEPLOY_HOST")
 www_https=(--resolve "www.$SITE_DOMAIN:443:$DEPLOY_HOST")
 base="https://$SITE_DOMAIN"
 
-# A request that never answered is reported as that, never as an empty answer.
-probe() { # <url> [curl args...]; sets $code and $location
-  local url=$1 out
-  shift
-  out=$(request -o /dev/null -w '%{http_code} %{redirect_url}' "$@" "$url") || fail "$url did not answer"
-  read -r code location <<<"$out"
-  [ "$code" != 000 ] || fail "$url did not answer"
-}
-
 # The redirect is asserted, never followed: the path and query must survive to the encrypted apex.
 expect_redirect() { # <url> <expected location> [curl args...]
-  local url=$1 expected=$2
-  shift 2
-  probe "$url" "$@"
-  [ "$code" = 301 ] || fail "$url answered '$code'; it must redirect permanently to $expected"
-  [ "$location" = "$expected" ] || fail "$url redirected to '$location', not '$expected'"
+  expect_reply "$1" "301 $2" '%{http_code} %{redirect_url}' "${@:3}" "$1"
 }
 
 target="https://$SITE_DOMAIN/en/?probe=1"
@@ -58,7 +45,9 @@ expect_pick "$base" ru/automations "${https[@]}"
 expect_icons "$base" "$tmp" "${https[@]}"
 
 # The entry answers with the page itself, not a redirect: a first-time visitor gets English.
-probe "$base/" "${https[@]}"
+out=$(request -o /dev/null -w '%{http_code} %{redirect_url}' "${https[@]}" "$base/") ||
+  fail "$base/ did not answer"
+read -r code location <<<"$out"
 [ "$code" = 200 ] || fail "$base/ answered '$code', not 200"
 [ -z "$location" ] || fail "$base/ redirected to '$location'; the entry must answer with the page"
 expect_entry_lang "$base" en 'a first-time visitor' "${https[@]}"

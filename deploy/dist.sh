@@ -20,25 +20,18 @@ done
 expect_png 'the tab icon' dist/favicon-32.png 32x32 6
 expect_png 'the Apple touch icon' dist/apple-touch-icon.png 180x180 2
 
-# Every page declares both icons at root-absolute addresses, so the entry, the language pages and the
-# twelve capability pages all resolve them.
-for page in dist/index.html dist/en/index.html dist/ru/index.html dist/es/index.html; do
-  [ -f "$page" ] || fail "$page is missing"
-  body=$(<"$page")
-  expect_icons_declared "$page" "$body"
-done
-# The landing pages are one request each: styles and the one copy script travel inside them.
-expect_self_contained 'dist/index.html' "$(<dist/index.html)" /en/
-for lang in en ru es; do
-  expect_self_contained "dist/$lang/index.html" "$(<"dist/$lang/index.html")" "/$lang/"
-done
-for address in "${pages[@]}"; do
-  page="dist/$address/index.html"
-  [ -f "$page" ] || fail "$page is missing"
-  body=$(<"$page")
-  expect_icons_declared "$page" "$body"
-  expect_self_contained "$page" "$body" "/$address/" 0
-done
+# Every page declares both icons at root-absolute addresses and travels as one request: styles inside
+# it, the copy script on the landing pages alone.
+check_page() { # <file> <canonical path> <scripts>
+  local file=$1 path=$2 scripts=$3 body
+  [ -f "$file" ] || fail "$file is missing"
+  body=$(<"$file")
+  expect_icons_declared "$file" "$body"
+  expect_self_contained "$file" "$body" "$path" "$scripts"
+}
+check_page dist/index.html /en/ 1
+for lang in en ru es; do check_page "dist/$lang/index.html" "/$lang/" 1; done
+for address in "${pages[@]}"; do check_page "dist/$address/index.html" "/$address/" 0; done
 
 # The MCP client document names a production address, so a copy of it on any other host would name the
 # wrong client: it is never part of the build output. The beacon's document is a file on the machine

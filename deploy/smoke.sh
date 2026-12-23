@@ -100,8 +100,8 @@ start_site "$work/server.log" \
 windows='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36'
 
 # With no document yet the address answers 404, and that 404 must not be cached.
-expect_reply '/mcp-client.json before the document existed' '404  no-cache' \
-  '%{http_code} %{redirect_url} %header{cache-control}' "$base/mcp-client.json"
+expect_reply '/mcp-client.json before the document existed' '404 no-cache' \
+  '%{http_code} %header{cache-control}' "$base/mcp-client.json"
 
 # The first release reaches the site shortly after it starts serving, and every page is rebuilt around
 # it. Waiting for the validator to move means every validator below is measured on settled pages.
@@ -222,12 +222,11 @@ until_true document_answers || fail "/mcp-client.json did not answer 200 after t
 absent=$(grep -c 'mcp-client.json unavailable' "$work/server.log" || true)
 [ "$absent" = "1" ] || fail "the absent document was logged $absent times, not once"
 
-expect_reply '/mcp-client.json' '200 application/json  public, max-age=120' \
-  '%{http_code} %{content_type} %{redirect_url} %header{cache-control}' "$base/mcp-client.json"
+expect_reply '/mcp-client.json' '200 application/json public, max-age=120' \
+  '%{http_code} %{content_type} %header{cache-control}' "$base/mcp-client.json"
 # Only the exact path is the document.
 for path in /mcp-client.json/ /mcp-client.json/extra; do
-  missing=$(request -o /dev/null -w '%{http_code}' "$base$path") || fail "$path did not answer"
-  [ "$missing" = "404" ] || fail "$path answered $missing, not 404"
+  expect_reply "$path" 404 '%{http_code}' "$base$path"
 done
 request --fail -o "$work/mcp-client.json" "$base/mcp-client.json" || fail "/mcp-client.json did not answer"
 cmp -s "$work/mcp-client.json" "$work/stub/mcp-body" ||
@@ -284,8 +283,8 @@ cmp -s "$work/mcp-client.json" "$work/published.json" || fail "an empty document
 # The beacon's document is written by the beacon's own deployment to a file on this machine. With no
 # file yet the address answers 404, and that 404 must not be cached.
 beacon_file="$work/beacon.json"
-expect_reply '/beacon.json before the file existed' '404  no-store' \
-  '%{http_code} %{redirect_url} %header{cache-control}' "$base/beacon.json"
+expect_reply '/beacon.json before the file existed' '404 no-store' \
+  '%{http_code} %header{cache-control}' "$base/beacon.json"
 
 # The beacon's deployment writes the file by a rename, so a request never sees a half-written one.
 publish_beacon() { cat > "$beacon_file.tmp" && mv "$beacon_file.tmp" "$beacon_file"; }
@@ -303,8 +302,8 @@ absent_beacon_is 1 || fail "the absent document was not logged exactly once"
 # byte-order mark or a newline. Written without a trailing newline, so an added one would show.
 printf '%s' '{"address":"178.62.30.96:4433","fingerprint":"3f1c0a9b7d2e4f5061728394a5b6c7d8e9f0a1b2c3d4e5f60718293a4b5c6d7e"}' |
   publish_beacon
-expect_reply '/beacon.json' '200 application/json  public, max-age=60' \
-  '%{http_code} %{content_type} %{redirect_url} %header{cache-control}' "$base/beacon.json"
+expect_reply '/beacon.json' '200 application/json public, max-age=60' \
+  '%{http_code} %{content_type} %header{cache-control}' "$base/beacon.json"
 
 # The bytes a client receives are the file's even when it offers an encoding: a reader compares the
 # document's bytes with the fingerprint it names, so it is never re-encoded.
@@ -317,8 +316,7 @@ expect_header '/beacon.json' vary '' "$base/beacon.json"
 
 # Only the exact path is the document.
 for path in /beacon.json/ /beacon.json/extra; do
-  missing=$(request -o /dev/null -w '%{http_code}' "$base$path") || fail "$path did not answer"
-  [ "$missing" = "404" ] || fail "$path answered $missing, not 404"
+  expect_reply "$path" 404 '%{http_code}' "$base$path"
 done
 
 # The document carries a validator, which the repeat request below confirms.
@@ -428,8 +426,7 @@ cookies=$(set_cookie_of "$base/ru/documents/") || fail "/ru/documents/ did not a
 
 # An unknown address is still a 404: no capability page catches what the site does not have.
 for path in /en/unknown/ /xx/automations/ /en/automations/extra /no-such-page; do
-  missing=$(request -o /dev/null -w '%{http_code}' "$base$path") || fail "$path did not answer"
-  [ "$missing" = "404" ] || fail "$path answered $missing, not 404"
+  expect_reply "$path" 404 '%{http_code}' "$base$path"
 done
 
 # A page is retrieved, never submitted: every other method is refused, even a conditional one.

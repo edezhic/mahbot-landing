@@ -131,12 +131,12 @@ snapshot() { # [curl args...]
 # that changed between the two snapshots is read again rather than failed — a deploy must not go red
 # because the site did the right thing.
 expect_confirmation() { # <label> [curl args...]
-  local label=$1 attempt reason i before after before_fields after_fields
+  local label=$1 reason i before after before_fields after_fields
   local headers=(etag vary cache-control content-language content-encoding)
   shift
-  for attempt in 1 2 3 4; do
+  for _ in 1 2 3 4; do
     before=$(snapshot "$@") || fail "$label did not answer"
-    IFS='|' read -r -d '' -a before_fields <<<"$before" || true
+    IFS='|' read -r -a before_fields <<<"$before"
     [ "${#before_fields[@]}" = 7 ] || fail "$label sent an incomplete response"
     case ${before_fields[0]} in
       200\ [1-9]*) ;;
@@ -146,7 +146,7 @@ expect_confirmation() { # <label> [curl args...]
       [ -n "${before_fields[$((i + 1))]}" ] || fail "$label sent no ${headers[$i]}"
     done
     after=$(snapshot "$@" -H "If-None-Match: ${before_fields[1]}") || fail "$label did not answer"
-    IFS='|' read -r -d '' -a after_fields <<<"$after" || true
+    IFS='|' read -r -a after_fields <<<"$after"
     if [ "${after_fields[0]}" != "304 0" ]; then
       reason="answered '${after_fields[0]}' to its own validator, not 304 with no body"
       continue
@@ -182,6 +182,7 @@ expect_icons() { # <base> <dir> [curl args...]
     case $served in
       *.ico) type=image/vnd.microsoft.icon ;;
       *.png) type=image/png ;;
+      *) fail "icon_manifest has no content type for $served" ;;
     esac
     url="$base/$served" got="$dir/$served"
     out=$(request -o "$got" -w '%{http_code} %{content_type} [%header{content-encoding}] %header{cache-control} %header{x-content-type-options}' \
@@ -192,9 +193,9 @@ expect_icons() { # <base> <dir> [curl args...]
   done
 }
 
-# A PNG of the expected shape: the dimensions are the two big-endian words after the IHDR, and the
-# colour type is 2 for truecolour without alpha, 6 with it. The tab icon keeps its alpha; the Apple
-# touch icon is flattened.
+# A PNG of the expected shape: the dimensions are the width and height words inside the IHDR chunk,
+# and the colour type is 2 for truecolour without alpha, 6 with it. The tab icon keeps its alpha; the
+# Apple touch icon is flattened.
 expect_png() { # <label> <file> <size> <colour type>
   local label=$1 file=$2 size=$3 color=$4 actual
   actual=$(od -An -tu1 -j16 -N8 "$file" |
@@ -295,8 +296,9 @@ expect_entry_lang() { # <base> <lang> <label> [curl args...]
 # the visitor, so it varies by encoding alone and is cacheable like the language pages. The unslashed
 # form answers without redirecting, the page travels compressed, and its validator is confirmable.
 expect_capability_page() { # <base> <language/slug> [curl args...]
-  local base=$1 address=$2 lang=${2%%/*} body location
+  local base=$1 address=$2 lang body location
   shift 2
+  lang=${address%%/*}
   body=$(request --fail "$@" "$base/$address/") || fail "/$address/ did not answer"
   case $body in *"<html lang=\"$lang\""*) ;; *) fail "/$address/ did not carry lang=$lang" ;; esac
   expect_self_contained "/$address/" "$body" "/$address/" 0
