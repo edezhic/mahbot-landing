@@ -39,9 +39,9 @@ build_summary() {
 outcome() { # <rollback> <current>
   case ${1:-} in
     failed) echo "**The rollback failed too: the site may be down.** The release that was serving before the run was \`${INSTALL_LIVE:-unknown}\`; what is current now is \`${2:-unknown}\`. Check the droplet." ;;
-    restored) echo "\`${2:-unknown}\`, the release that was serving before the run, is back in place." ;;
+    restored) echo "\`${2:-${INSTALL_LIVE:-unknown}}\`, the release that was serving before the run, is back in place." ;;
     kept) echo "\`${2:-${INSTALL_LIVE:-unknown}}\` was already serving and was left in place." ;;
-    torn-down) echo "Nothing was serving before the run: the release was removed, and the service was disabled and stopped on a best-effort basis, so it may still be running. Its unit file and the proxy configuration stay." ;;
+    torn-down) echo "Nothing was serving before the run: the release was removed, and the service was disabled and stopped on a best-effort basis, so it may still be running. Its unit file and any proxy configuration stay." ;;
     *) return 1 ;;
   esac
 }
@@ -121,7 +121,7 @@ deploy_summary() {
   elif [ "${PROCEED:-}" != true ]; then
     echo "**Skipped:** \`main\` moved to a newer commit, so this run did not touch the server. The newer run deploys."
   elif [ "${INSTALL:-}" = skipped ]; then
-    echo "**Failed before the install ran:** nothing was installed and the site was not touched."
+    echo "**The run stopped before the install ran:** nothing was installed and the site was not touched."
   elif [ "${INSTALL:-}" = cancelled ]; then
     echo "**The run was cancelled while the install was running, so its outcome never came back: the site may be running the new release.**"
   elif [ "${INSTALL:-}" = failure ]; then
@@ -130,8 +130,8 @@ deploy_summary() {
     deployed
   elif [ "${VERIFY:-}" = failure ]; then
     verify_failed
-  elif [ "${VERIFY:-}" = cancelled ]; then
-    echo "**The run was cancelled while the public check was running: the new release is installed but not verified.**"
+  elif [ "${VERIFY:-}" = cancelled ] || [ "${VERIFY:-}" = skipped ]; then
+    echo "**The run was cancelled before the public check finished: the new release is installed but not verified.**"
   else
     echo "**Failed.** See the failed step for the reason."
   fi
@@ -147,4 +147,3 @@ deploy_summary() {
       ;;
   esac
 } >> "${GITHUB_STEP_SUMMARY:?GITHUB_STEP_SUMMARY is not set}"
-
