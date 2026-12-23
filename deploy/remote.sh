@@ -174,7 +174,7 @@ rollback_failed() { # <message> <current>
 # Puts back the release that was serving before the run, never an older one, and undoes a first
 # install. `live` comes from the run that is asking, so no state file is read back.
 rollback_site() {
-  local target port current mode
+  local target port current mode failure
   target=$RELEASES/$release
   port=$(effective_port)
 
@@ -198,45 +198,40 @@ rollback_site() {
       mv -f "$target/.mahbot-landing.old" "$target/mahbot-landing" ||
         log "could not put back the binary that was serving before the run"
     fi
-    if systemctl restart "$SERVICE" && app_answers "$port"; then
-      log "kept $live, the release that was serving before the run"
-      emit ROLLBACK kept
-      emit CURRENT "$live"
-      return 0
-    fi
-    rollback_failed \
-      "$live, the release that was serving before the run, did not answer on 127.0.0.1:$port" "$live"
-    return 1
-  fi
-
-  if [ ! -d "$RELEASES/$live" ]; then
-    rollback_failed \
-      "the release that was serving before the run ($live) is gone; the site may be down" \
-      "$(current_release 2>/dev/null || printf 'unknown')"
-    return 1
-  fi
-
-  current=$(current_release 2>/dev/null || true)
-  if [ "$current" = "$live" ]; then
-    log "$live is already current; nothing to switch"
     mode=kept
-  elif ln -sfn "$RELEASES/$live" "$APP_DIR/current.tmp" &&
-    mv -T "$APP_DIR/current.tmp" "$APP_DIR/current"; then
-    mode=restored
+    failure="$live, the release that was serving before the run, did not answer on 127.0.0.1:$port"
   else
-    rm -f "$APP_DIR/current.tmp"
-    rollback_failed "could not switch the current release back to $live" \
-      "$(current_release 2>/dev/null || printf 'unknown')"
-    return 1
+    current=$(current_release 2>/dev/null || true)
+    if [ ! -d "$RELEASES/$live" ]; then
+      rollback_failed \
+        "the release that was serving before the run ($live) is gone; the site may be down" \
+        "${current:-unknown}"
+      return 1
+    fi
+
+    if [ "$current" = "$live" ]; then
+      log "$live is already current; nothing to switch"
+      mode=kept
+    elif ln -sfn "$RELEASES/$live" "$APP_DIR/current.tmp" &&
+      mv -T "$APP_DIR/current.tmp" "$APP_DIR/current"; then
+      mode=restored
+    else
+      rm -f "$APP_DIR/current.tmp"
+      rollback_failed "could not switch the current release back to $live" "${current:-unknown}"
+      return 1
+    fi
+    rm -rf "$target"
+    failure="$live is current but does not answer on 127.0.0.1:$port"
   fi
-  rm -rf "$target"
+
+  # Both paths above set mode and failure before reaching the restart; keep it that way.
   if systemctl restart "$SERVICE" && app_answers "$port"; then
     log "$live answers on 127.0.0.1:$port; the rollback is $mode"
     emit ROLLBACK "$mode"
     emit CURRENT "$live"
     return 0
   fi
-  rollback_failed "$live is current but does not answer on 127.0.0.1:$port" "$live"
+  rollback_failed "$failure" "$live"
   return 1
 }
 
