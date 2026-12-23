@@ -14,8 +14,8 @@ source "$root/deploy/pages.sh"
 bun build.ts
 
 # The icons are separate files at the root of the site, byte-for-byte the vendored artwork.
-for pair in "mb-icon.ico:favicon.ico" "favicon-32.png:favicon-32.png" "apple-touch-icon.png:apple-touch-icon.png"; do
-  cmp -s "assets/${pair%%:*}" "dist/${pair#*:}" || fail "dist/${pair#*:} is not assets/${pair%%:*}"
+for pair in "${icon_manifest[@]}"; do
+  cmp -s "assets/${pair#*:}" "dist/${pair%%:*}" || fail "dist/${pair%%:*} is not assets/${pair#*:}"
 done
 expect_png 'the tab icon' dist/favicon-32.png 32x32 6
 expect_png 'the Apple touch icon' dist/apple-touch-icon.png 180x180 2

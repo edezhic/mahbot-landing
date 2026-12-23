@@ -5,7 +5,6 @@
 set -euo pipefail
 
 binary=$(cd "$(dirname "${1:?usage: smoke.sh <binary>}")" && pwd)/$(basename "$1")
-root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 work=$(mktemp -d)
 pid=""
 stub_pid=""
@@ -125,21 +124,12 @@ location=$(header_of location "$base/") || fail "/ did not answer"
 body=$(<"$work/entry.html")
 case $body in *'<html lang="en"'*) ;; *) fail "the entry did not serve the English page" ;; esac
 
-# The entry picks the language by precedence: the stored pick, then the browser's preferences, then English.
-expect_entry_lang() { # <lang> [curl args...]
-  local lang=$1 page
-  shift
-  page=$(request --fail "$@" "$base/") || fail "the entry did not answer for $*"
-  case $page in
-    *"<html lang=\"$lang\""*) ;;
-    *) fail "the entry did not serve $lang for $*" ;;
-  esac
-}
-
-expect_entry_lang ru -H 'Accept-Language: ru-RU,ru;q=0.9'
-expect_entry_lang ru -H 'Cookie: lang-choice=ru'
-expect_entry_lang ru -H 'Cookie: lang-choice=ru' -H 'Accept-Language: es'
-expect_entry_lang es -H 'Cookie: lang=ru' -H 'Accept-Language: es'
+expect_entry_lang "$base" ru 'Accept-Language: ru-RU,ru;q=0.9' -H 'Accept-Language: ru-RU,ru;q=0.9'
+expect_entry_lang "$base" ru 'a stored pick' -H 'Cookie: lang-choice=ru'
+expect_entry_lang "$base" ru 'a stored pick over Accept-Language: es' \
+  -H 'Cookie: lang-choice=ru' -H 'Accept-Language: es'
+expect_entry_lang "$base" es 'a cookie of another name over Accept-Language: es' \
+  -H 'Cookie: lang=ru' -H 'Accept-Language: es'
 
 # The page itself is one request: the styles and the copy script travel inside it.
 expect_self_contained 'the entry page' "$body"
@@ -340,7 +330,7 @@ for path in /beacon.json/ /beacon.json/extra; do
   [ "$missing" = "404" ] || fail "$path answered $missing, not 404"
 done
 
-# The document belongs to no language and carries no CORS header, like the client document above.
+# The document carries a validator, which the repeat request below confirms.
 etag=$(header_of etag "$base/beacon.json") || fail "/beacon.json did not answer"
 [ -n "$etag" ] || fail "/beacon.json sent no ETag"
 
@@ -433,14 +423,7 @@ done
 
 # The icons are separate files with their own types and a day's cache; the bytes are the vendored
 # artwork, not a re-encoding.
-expect_icon '/favicon.ico' "$base/favicon.ico" image/vnd.microsoft.icon
-expect_icon '/favicon-32.png' "$base/favicon-32.png" image/png
-expect_icon '/apple-touch-icon.png' "$base/apple-touch-icon.png" image/png
-
-expect_icon_file '/favicon.ico' "$base/favicon.ico" "$work/favicon.ico" "$root/assets/mb-icon.ico"
-expect_icon_file '/favicon-32.png' "$base/favicon-32.png" "$work/favicon-32.png" "$root/assets/favicon-32.png"
-expect_icon_file '/apple-touch-icon.png' "$base/apple-touch-icon.png" "$work/apple-touch-icon.png" \
-  "$root/assets/apple-touch-icon.png"
+expect_icons "$base" "$work"
 
 # Every capability page answers, carries its language and its canonical address, and travels compressed.
 for address in "${pages[@]}"; do

@@ -109,25 +109,34 @@ expect_confirmation() { # <label> [curl args...]
   fail "$label $reason"
 }
 
-# An icon is a separate file, not part of the page: it answers with its own type, is never sniffed,
-# and is cacheable for a day so a repeat visit does not fetch it again.
-expect_icon() { # <label> <url> <content type> [curl args...]
-  local label=$1 url=$2 type=$3 out
-  shift 3
-  out=$(request -o /dev/null -w '%{http_code} %{content_type}' "$@" "$url") || fail "$label did not answer"
-  [ "$out" = "200 $type" ] || fail "$label answered '$out', not 200 $type"
-  # An icon is served as stored, even when the client offers an encoding.
-  expect_header "$label" content-encoding '' "$@" -H 'Accept-Encoding: br' "$url"
-  expect_header "$label" cache-control 'public, max-age=86400' "$@" "$url"
-  expect_header "$label" x-content-type-options nosniff "$@" "$url"
-}
+# The served icons: each name maps to the vendored file it is served from. The multi-size ICO answers
+# at the browser's default /favicon.ico from the product's mb-icon.ico; the PNGs keep their names.
+icon_manifest=(
+  "favicon.ico:mb-icon.ico"
+  "favicon-32.png:favicon-32.png"
+  "apple-touch-icon.png:apple-touch-icon.png"
+)
 
-# The icon the server answers is the vendored file, byte for byte.
-expect_icon_file() { # <label> <url> <destination> <expected file> [curl args...]
-  local label=$1 url=$2 got=$3 expected=$4
-  shift 4
-  request --fail -o "$got" "$@" "$url" || fail "$label did not answer"
-  cmp -s "$got" "$expected" || fail "$label is not $expected"
+# Each icon is a separate file, not part of the page: it answers with its own type, is never sniffed,
+# is served as stored even when a client offers an encoding, is cacheable for a day, and is the
+# vendored file byte for byte.
+expect_icons() { # <base> <dir> [curl args...]
+  local base=$1 dir=$2 pair served asset type url got out
+  shift 2
+  for pair in "${icon_manifest[@]}"; do
+    served=${pair%%:*} asset=${pair#*:}
+    case $served in
+      *.ico) type=image/vnd.microsoft.icon ;;
+      *.png) type=image/png ;;
+    esac
+    url="$base/$served" got="$dir/$served"
+    out=$(request -o "$got" -w '%{http_code} %{content_type}' "$@" "$url") || fail "/$served did not answer"
+    [ "$out" = "200 $type" ] || fail "/$served answered '$out', not 200 $type"
+    cmp -s "$got" "$guard_root/assets/$asset" || fail "/$served is not assets/$asset"
+    expect_header "/$served" content-encoding '' "$@" -H 'Accept-Encoding: br' "$url"
+    expect_header "/$served" cache-control 'public, max-age=86400' "$@" "$url"
+    expect_header "/$served" x-content-type-options nosniff "$@" "$url"
+  done
 }
 
 # A PNG of the expected shape: the dimensions are the two big-endian words after the IHDR, and the
@@ -217,9 +226,21 @@ expect_landing_page() { # <base> <lang> [curl args...]
   expect_icons_declared "$base/$lang/" "$body"
 }
 
+# The entry picks the language by precedence: the stored pick, then the browser's preferences, then
+# English. The language is asserted on the served page, never by following a redirect.
+expect_entry_lang() { # <base> <lang> <label> [curl args...]
+  local base=$1 lang=$2 label=$3 page
+  shift 3
+  page=$(request --fail "$@" "$base/") || fail "the entry did not answer for $label"
+  case $page in
+    *"<html lang=\"$lang\""*) ;;
+    *) fail "the entry did not serve $lang for $label" ;;
+  esac
+}
+
 # A capability page makes the same promises as a landing page and one of its own: it does not depend on
-# the visitor, so it varies by encoding alone and is cacheable like the language pages. Both forms of
-# the address answer the page itself, it travels compressed, and its validator is confirmable.
+# the visitor, so it varies by encoding alone and is cacheable like the language pages. The unslashed
+# form answers without redirecting, the page travels compressed, and its validator is confirmable.
 expect_capability_page() { # <base> <language/slug> [curl args...]
   local base=$1 address=$2 lang=${2%%/*} body location
   shift 2

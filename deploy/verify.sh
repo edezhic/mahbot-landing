@@ -5,7 +5,6 @@ set -euo pipefail
 
 : "${SITE_DOMAIN:?SITE_DOMAIN is not set}" "${DEPLOY_HOST:?DEPLOY_HOST is not set}"
 
-root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
@@ -51,39 +50,23 @@ for address in "${pages[@]}"; do
   expect_capability_page "$base" "$address" "${https[@]}"
 done
 
-# A pick on a capability page stays on that page and records the choice.
+# A pick on a capability page redirects to that page's slashed address without caching.
 capability_pick=$(request -o /dev/null -w '%{http_code} %{redirect_url} %header{cache-control}' "${https[@]}" \
   "$base/ru/automations/?lang=ru") || fail "a pick on a capability page did not answer"
 [ "$capability_pick" = "302 $base/ru/automations/ no-store" ] ||
   fail "a pick on a capability page answered '$capability_pick'"
 
 # The icons are separate files with their own types and a day's cache, served as the vendored bytes.
-expect_icon '/favicon.ico' "$base/favicon.ico" image/vnd.microsoft.icon "${https[@]}"
-expect_icon '/favicon-32.png' "$base/favicon-32.png" image/png "${https[@]}"
-expect_icon '/apple-touch-icon.png' "$base/apple-touch-icon.png" image/png "${https[@]}"
-
-expect_icon_file '/favicon.ico' "$base/favicon.ico" "$tmp/favicon.ico" \
-  "$root/assets/mb-icon.ico" "${https[@]}"
-expect_icon_file '/favicon-32.png' "$base/favicon-32.png" "$tmp/favicon-32.png" \
-  "$root/assets/favicon-32.png" "${https[@]}"
-expect_icon_file '/apple-touch-icon.png' "$base/apple-touch-icon.png" "$tmp/apple-touch-icon.png" \
-  "$root/assets/apple-touch-icon.png" "${https[@]}"
+expect_icons "$base" "$tmp" "${https[@]}"
 
 # The entry answers with the page itself, not a redirect: a first-time visitor gets English.
 probe "$base/" "${https[@]}"
 [ "$code" = 200 ] || fail "$base/ answered '$code', not 200"
 [ -z "$location" ] || fail "$base/ redirected to '$location'; the entry must answer with the page"
-entry=$(request --fail "${https[@]}" "$base/") || fail "$base/ did not answer"
-case $entry in *'<html lang="en"'*) ;; *) fail "the entry did not serve the English page" ;; esac
-
-# The language is asserted on the served page, never by following a redirect.
-accept_ru=$(request --fail "${https[@]}" -H 'Accept-Language: ru' "$base/") ||
-  fail "$base/ did not answer for Accept-Language: ru"
-case $accept_ru in *'<html lang="ru"'*) ;; *) fail "Accept-Language: ru did not serve the Russian page" ;; esac
-
-stored_ru=$(request --fail "${https[@]}" -H 'Cookie: lang-choice=ru' -H 'Accept-Language: es' "$base/") ||
-  fail "$base/ did not answer for a stored pick"
-case $stored_ru in *'<html lang="ru"'*) ;; *) fail "a stored ru pick lost to Accept-Language: es" ;; esac
+expect_entry_lang "$base" en 'a first-time visitor' "${https[@]}"
+expect_entry_lang "$base" ru 'Accept-Language: ru' "${https[@]}" -H 'Accept-Language: ru'
+expect_entry_lang "$base" ru 'a stored pick over Accept-Language: es' "${https[@]}" \
+  -H 'Cookie: lang-choice=ru' -H 'Accept-Language: es'
 
 # Compression is negotiated, and a missing Accept-Encoding means the page travels as it is.
 expect_header 'a br request' content-encoding br "${https[@]}" -H 'Accept-Encoding: br' "$base/en/"
@@ -97,7 +80,7 @@ expect_confirmation '/en/' "${https[@]}" -H 'Accept-Encoding: br' "$base/en/"
 # and over HTTPS the pick must be Secure.
 expect_cookie_rules "$base" "${https[@]}"
 
-# The entry answers by the cookie and by the browser's preferences, so a cache in front must be told.
+# The entry varies by the language cookie, so a cache in front must be told.
 expect_header_has 'the entry' vary Cookie "${https[@]}" "$base/"
 
 # www lands on the encrypted apex from both schemes; the proxy issues one certificate per hostname.
