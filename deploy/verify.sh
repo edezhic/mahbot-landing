@@ -67,8 +67,9 @@ expect_confirmation '/en/' "${https[@]}" -H 'Accept-Encoding: br' "$base/en/"
 # and over HTTPS the pick must be Secure.
 expect_cookie_rules "$base" "${https[@]}"
 
-# The entry varies by the language cookie, so a cache in front must be told.
-expect_header_has 'the entry' vary Cookie "${https[@]}" "$base/"
+# The entry varies by encoding, client, language preference and cookie; the proxy passes the header
+# through unchanged, so the whole value is asserted.
+expect_header 'the entry' vary 'Accept-Encoding, User-Agent, Accept-Language, Cookie' "${https[@]}" "$base/"
 
 # www lands on the encrypted apex from both schemes; the proxy issues one certificate per hostname.
 expect_redirect "http://www.$SITE_DOMAIN/en/?probe=1" "$target" "${www_http[@]}"

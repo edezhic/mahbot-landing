@@ -53,16 +53,6 @@ expect_header() { # <label> <name> <expected> [curl args...]
   [ "$value" = "$expected" ] || fail "$label sent $name '$value', not '$expected'"
 }
 
-expect_header_has() { # <label> <name> <word> [curl args...]
-  local label=$1 name=$2 word=$3 value
-  shift 3
-  value=$(header_of "$name" "$@") || fail "$label did not answer"
-  case $value in
-    *"$word"*) ;;
-    *) fail "$label sent $name '$value', which does not name $word" ;;
-  esac
-}
-
 set_cookie_of() { # [curl args...]; prints Set-Cookie lines, nonzero when the request fails
   local headers
   headers=$(request --fail -o /dev/null -D - "$@") || return 1

@@ -384,12 +384,9 @@ absent_beacon_is 2 || fail "the absent document was not logged once per state ch
 
 # A language address is briefly fresh; the entry is confirmed on every visit.
 expect_header '/en/' cache-control 'private, max-age=60, must-revalidate' "$base/en/"
-expect_header_has '/en/' vary Accept-Encoding "$base/en/"
-expect_header_has '/en/' vary User-Agent "$base/en/"
+expect_header '/en/' vary 'Accept-Encoding, User-Agent' "$base/en/"
 expect_header '/' cache-control 'private, no-cache' "$base/"
-for header in Accept-Encoding User-Agent Accept-Language Cookie; do
-  expect_header_has '/' vary "$header" "$base/"
-done
+expect_header '/' vary 'Accept-Encoding, User-Agent, Accept-Language, Cookie' "$base/"
 
 # The language cookie is a session preference written only by a pick in the switcher: a page view
 # must never set it, and a stored pick must not override an address the visitor asked for.
