@@ -225,7 +225,7 @@ export function renderPage(lang: Lang, install: Install, release: Release | null
 
   const unix = { label: c.unixLabel, line: UNIX_INSTALL };
   const windows = { label: c.windowsLabel, line: WINDOWS_INSTALL };
-  const shown = install === "both" ? [unix, windows] : [install === "windows" ? windows : unix];
+  const shown = { unix: [unix], windows: [windows], both: [unix, windows] }[install];
   // The first command is the primary one, so a lone command never takes the secondary style.
   const commands = shown
     .map(({ label, line }, index) => command(label, line, index === 0))
@@ -286,7 +286,7 @@ export function renderCapability(lang: Lang, page: Page, release: Release | null
   const c = content[lang];
   const { description, heading, intro, exchanges, examples, integrations, hardCases } =
     c.pages[page];
-  const title = `MahBot — ${heading.toLowerCase()}`;
+  const pageTitle = `MahBot — ${heading.toLowerCase()}`;
 
   const asked = exchanges.map((item) => exchange(c, item)).join("\n      ");
   const worked = examples.map(({ title, text }) => card("h2", title, text)).join("\n      ");
@@ -334,6 +334,6 @@ export function renderCapability(lang: Lang, page: Page, release: Release | null
     </p>
   </section>`;
 
-  const meta = { title, description };
+  const meta = { title: pageTitle, description };
   return shell(c, lang, `/${lang}/${page}/`, main, release, false, meta);
 }
