@@ -27,6 +27,15 @@ fail() { echo "$*"; exit 1; }
 source "$(dirname "${BASH_SOURCE[0]}")/http.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/pages.sh"
 
+# A response's validator, which must be present: nonzero when the request fails or the ETag is absent,
+# so a comparison of two validators can never pass on a missing header.
+etag_of() { # [curl args...]
+  local value
+  value=$(header_of etag "$@") || return 1
+  [ -n "$value" ] || return 1
+  printf '%s' "$value"
+}
+
 # Starts the artifact in the working directory on a port the operating system picks, and reads the
 # line that names the host and port actually bound. PORT=0 keeps a stale server off the check.
 start_site() { # <log> <failure message> [env assignments...]
@@ -105,13 +114,12 @@ expect_reply '/mcp-client.json before the document existed' '404 no-cache' \
 
 # The first release reaches the site shortly after it starts serving, and every page is rebuilt around
 # it. Waiting for the validator to move means every validator below is measured on settled pages.
-settled=$(header_of etag -H 'Accept-Encoding: br' "$base/en/") || fail "/en/ did not answer"
-[ -n "$settled" ] || fail "/en/ sent no ETag"
+settled=$(etag_of -H 'Accept-Encoding: br' "$base/en/") || fail "/en/ sent no ETag"
 printf '200\n' | publish status
 etag_moved() {
   local current
-  current=$(header_of etag -H 'Accept-Encoding: br' "$base/en/") || return 1
-  [ "$current" != "$settled" ]
+  current=$(etag_of -H 'Accept-Encoding: br' "$base/en/") || return 1
+  [ -n "$current" ] && [ "$current" != "$settled" ]
 }
 until_true etag_moved || fail "the stub's release never reached the site"
 
@@ -153,21 +161,20 @@ for lang in ru es; do
 done
 
 # The validator names the exact variant: the entry and its language address share it; coding, language and install variant each get their own.
-etag_br=$(header_of etag -H 'Accept-Encoding: br' "$base/en/") || fail "/en/ did not answer"
-[ -n "$etag_br" ] || fail "/en/ sent no ETag"
-etag_entry=$(header_of etag -H 'Accept-Encoding: br' "$base/") || fail "/ did not answer"
+etag_br=$(etag_of -H 'Accept-Encoding: br' "$base/en/") || fail "/en/ sent no ETag"
+etag_entry=$(etag_of -H 'Accept-Encoding: br' "$base/") || fail "/ sent no ETag"
 [ "$etag_entry" = "$etag_br" ] || fail "the entry and /en/ sent different validators for the same page"
-etag_gzip=$(header_of etag -H 'Accept-Encoding: gzip' "$base/en/") || fail "/en/ did not answer"
+etag_gzip=$(etag_of -H 'Accept-Encoding: gzip' "$base/en/") || fail "/en/ sent no ETag for gzip"
 [ "$etag_br" != "$etag_gzip" ] || fail "br and gzip share one validator"
-etag_identity=$(header_of etag "$base/en/") || fail "/en/ did not answer"
+etag_identity=$(etag_of "$base/en/") || fail "/en/ sent no ETag without an encoding"
 [ "$etag_identity" != "$etag_br" ] || fail "identity and br share one validator"
 [ "$etag_identity" != "$etag_gzip" ] || fail "identity and gzip share one validator"
-etag_ru=$(header_of etag -H 'Accept-Encoding: br' "$base/ru/") || fail "/ru/ did not answer"
+etag_ru=$(etag_of -H 'Accept-Encoding: br' "$base/ru/") || fail "/ru/ sent no ETag"
 [ "$etag_br" != "$etag_ru" ] || fail "en and ru share one validator"
-etag_windows=$(header_of etag -H 'Accept-Encoding: br' -A "$windows" "$base/en/") ||
-  fail "/en/ did not answer for a Windows desktop"
-etag_none=$(header_of etag -H 'Accept-Encoding: br' -H 'User-Agent:' "$base/en/") ||
-  fail "/en/ did not answer without a user agent"
+etag_windows=$(etag_of -H 'Accept-Encoding: br' -A "$windows" "$base/en/") ||
+  fail "/en/ sent no ETag for a Windows desktop"
+etag_none=$(etag_of -H 'Accept-Encoding: br' -H 'User-Agent:' "$base/en/") ||
+  fail "/en/ sent no ETag without a user agent"
 [ "$etag_windows" != "$etag_none" ] || fail "the Windows and unknown install variants share one validator"
 
 # The current validator is confirmed with an empty 304 that repeats everything describing the body.
@@ -181,7 +188,7 @@ expect_reply 'a weakened validator' '304' '%{http_code}' -H 'Accept-Encoding: br
 addresses=(en ru es "${pages[@]}")
 held=()
 for address in "${addresses[@]}"; do
-  etag=$(header_of etag -H 'Accept-Encoding: br' "$base/$address/") || fail "/$address/ did not answer"
+  etag=$(etag_of -H 'Accept-Encoding: br' "$base/$address/") || fail "/$address/ sent no ETag"
   held+=("$etag")
 done
 publish body <<'JSON'
@@ -200,13 +207,13 @@ expect_confirmation '/en/' -H 'Accept-Encoding: br' "$base/en/"
 # A failed check keeps the version it last saw, says so in the log, and never stops the site. The log
 # is read from the current mark, so only failures after it are counted; the log line is awaited before
 # the pages are measured, so the failed attempt has certainly run.
-kept=$(header_of etag -H 'Accept-Encoding: br' "$base/en/") || fail "/en/ did not answer"
+kept=$(etag_of -H 'Accept-Encoding: br' "$base/en/") || fail "/en/ sent no ETag"
 mark=$(wc -c < "$work/server.log")
 printf '500\n' | publish status
 logged() { tail -c "+$((mark + 1))" "$work/server.log" | grep -q 'release check failed'; }
 until_true logged || fail "a failed check left no line in the service log"
 expect_reply '/en/ after a failed check' '200' '%{http_code}' "$base/en/"
-etag=$(header_of etag -H 'Accept-Encoding: br' "$base/en/") || fail "/en/ did not answer"
+etag=$(etag_of -H 'Accept-Encoding: br' "$base/en/") || fail "/en/ sent no ETag"
 [ "$etag" = "$kept" ] || fail "a failed check rebuilt the pages"
 
 # The document is the product's file, passed through untouched: published in the stub now, it appears
@@ -234,11 +241,10 @@ cmp -s "$work/mcp-client.json" "$work/stub/mcp-body" ||
 
 # The document is the product's, not the site's: it is not cross-origin content and belongs to no
 # language, so it carries no CORS header and a stored pick leaves it alone.
-etag=$(header_of etag "$base/mcp-client.json") || fail "/mcp-client.json did not answer"
-[ -n "$etag" ] || fail "/mcp-client.json sent no ETag"
+etag=$(etag_of "$base/mcp-client.json") || fail "/mcp-client.json sent no ETag"
 expect_header '/mcp-client.json' access-control-allow-origin '' "$base/mcp-client.json"
-picked=$(header_of etag -H 'Cookie: lang-choice=ru' -H 'Accept-Language: ru' "$base/mcp-client.json") ||
-  fail "/mcp-client.json did not answer with a stored pick"
+picked=$(etag_of -H 'Cookie: lang-choice=ru' -H 'Accept-Language: ru' "$base/mcp-client.json") ||
+  fail "/mcp-client.json sent no ETag with a stored pick"
 [ "$picked" = "$etag" ] || fail "a stored language pick changed the document"
 
 # A repeat request is confirmed with an empty 304 that still describes the body.
@@ -256,7 +262,7 @@ document_is() {
     cmp -s "$work/mcp-client.json" "$work/stub/mcp-body"
 }
 until_true document_is || fail "a change in the repository never reached the address"
-moved=$(header_of etag "$base/mcp-client.json") || fail "/mcp-client.json did not answer"
+moved=$(etag_of "$base/mcp-client.json") || fail "/mcp-client.json sent no ETag"
 [ "$moved" != "$etag" ] || fail "the document's validator did not move with its bytes"
 cp "$work/stub/mcp-body" "$work/published.json"
 
@@ -320,8 +326,7 @@ for path in /beacon.json/ /beacon.json/extra; do
 done
 
 # The document carries a validator, which the repeat request below confirms.
-etag=$(header_of etag "$base/beacon.json") || fail "/beacon.json did not answer"
-[ -n "$etag" ] || fail "/beacon.json sent no ETag"
+etag=$(etag_of "$base/beacon.json") || fail "/beacon.json sent no ETag"
 
 # A repeat request is confirmed with an empty 304 that still describes the body.
 expect_reply '/beacon.json confirmed by its own validator' \
@@ -336,7 +341,7 @@ publish_beacon <<'JSON'
 JSON
 request --fail -o "$work/served-beacon.json" "$base/beacon.json" || fail "/beacon.json did not answer"
 cmp -s "$work/served-beacon.json" "$beacon_file" || fail "a change to the file never reached the address"
-moved=$(header_of etag "$base/beacon.json") || fail "/beacon.json did not answer"
+moved=$(etag_of "$base/beacon.json") || fail "/beacon.json sent no ETag"
 [ "$moved" != "$etag" ] || fail "the document's validator did not move with its bytes"
 rotated_is 1 || fail "a changed fingerprint was not logged as a change"
 
